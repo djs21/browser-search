@@ -22,7 +22,7 @@ browser-search एक SKILL है — OpenCode, Claude Code, Cursor, OpenClaw �
 
 ## लाभ
 
-- **100% मुफ़्त, self-hosted, असीमित।** खरीदने के लिए कोई API कुंजी नहीं, कोई सब्सक्रिप्शन नहीं, कोई दर सीमा नहीं। सब कुछ आपकी मशीन पर, Docker और npm पर चलता है। असीमित उपयोग, शून्य लागत।
+- **100% मुफ़्त, self-hosted, असीमित।** खरीदने के लिए कोई API कुंजी नहीं, कोई सब्सक्रिप्शन नहीं, कोई दर सीमा नहीं। सब कुछ आपकी मशीन पर, Podman और npm पर चलता है। असीमित उपयोग, शून्य लागत।
 
 - **हल्का, कहीं भी चलता है।** Raspberry Pi पर बनाया और परीक्षण किया गया — यदि यह वहाँ चलता है, तो यह हर जगह चलता है। न्यूनतम संसाधन खपत, कोई भारी बुनियादी ढाँचा आवश्यक नहीं, कम-शक्ति वाले हार्डवेयर पर 24/7 चलता है।
 
@@ -58,7 +58,7 @@ browser-search एक SKILL है — OpenCode, Claude Code, Cursor, OpenClaw �
 │  │    Search     │                                       │
 │  │               │                                       │
 │  │  SearXNG      │  search engines → URLs               │
-│  │  (Docker)     │  JSON results, fast                  │
+│  │  (Podman)     │  JSON results, fast                  │
 │  │  :8080        │                                       │
 │  └──────────────┘                                       │
 │         │                                                │
@@ -69,7 +69,7 @@ browser-search एक SKILL है — OpenCode, Claude Code, Cursor, OpenClaw �
 │  │                                      │                │
 │  │  ┌──────────────┐                   │                │
 │  │  │   Camofox    │  browser + REST   │                │
-│  │  │  (Docker)    │  JS, click, eval  │                │
+│  │  │  (Podman)    │  JS, click, eval  │                │
 │  │  │  :9377       │                   │                │
 │  │  └──────┬───────┘                   │                │
 │  │         │                           │                │
@@ -87,7 +87,7 @@ browser-search एक SKILL है — OpenCode, Claude Code, Cursor, OpenClaw �
 
 ### चरण 1 — SearXNG के साथ खोजें
 
-`localhost:8080` पर Docker कंटेनर। मेटासर्च इंजन जो Google, Wikipedia, Bing, DuckDuckGo और कई अन्य को एक साथ क्वेरी करता है। शीर्षकों, स्निपेट और URL के साथ JSON आउटपुट।
+`localhost:8080` पर Podman कंटेनर। मेटासर्च इंजन जो Google, Wikipedia, Bing, DuckDuckGo और कई अन्य को एक साथ क्वेरी करता है। शीर्षकों, स्निपेट और URL के साथ JSON आउटपुट।
 
 **उदाहरण:**
 
@@ -99,7 +99,7 @@ curl -s "http://localhost:8080/search?format=json&q=largest+llm+benchmark+2026"
 
 ### चरण 2 — Camofox के साथ ब्राउज़ करें
 
-`localhost:9377` पर Docker कंटेनर। REST API के माध्यम से एक पूर्ण Firefox ब्राउज़र को उजागर करता है। एजेंट टैब बना सकता है, नेविगेट कर सकता है, क्लिक कर सकता है, स्क्रॉल कर सकता है, मनमाना JavaScript निष्पादित कर सकता है और डेटा संरचित कर सकता है।
+`localhost:9377` पर Podman कंटेनर। REST API के माध्यम से एक पूर्ण Firefox ब्राउज़र को उजागर करता है। एजेंट टैब बना सकता है, नेविगेट कर सकता है, क्लिक कर सकता है, स्क्रॉल कर सकता है, मनमाना JavaScript निष्पादित कर सकता है और डेटा संरचित कर सकता है।
 
 **शामिल है:** साफ़ लेख निकालने के लिए Mozilla का Readability.js, नेविगेशन, साइडबार और विज्ञापन हटाना (~70% टोकन बचत)।
 
@@ -187,18 +187,18 @@ cd browser-search
 npm install
 ```
 
-CloakBrowser npm द्वारा स्थापित किया जाता है। SearXNG और Camofox को अलग-अलग Docker कंटेनर की आवश्यकता होती है — स्किल का उपयोग करने से पहले सुनिश्चित करें कि वे चल रहे हैं।
+CloakBrowser npm द्वारा स्थापित किया जाता है। SearXNG और Camofox को अलग-अलग Podman कंटेनर की आवश्यकता होती है — स्किल का उपयोग करने से पहले सुनिश्चित करें कि वे चल रहे हैं।
 
 यह README अपने AI एजेंट को दिखाएँ ताकि आपके वातावरण और प्लेटफ़ॉर्म के अनुरूप पूर्ण स्थापना हो सके।
 
-browser-search प्लेटफ़ॉर्म-विशिष्ट docker-compose फ़ाइलें या इंस्टॉलेशन स्क्रिप्ट प्रदान नहीं करता है। आपका AI एजेंट नीचे दिए गए संदर्भों को पढ़ता है और आपके OS, आर्किटेक्चर और वातावरण के अनुसार स्वचालित रूप से सेटअप को अनुकूलित करता है।
+browser-search प्लेटफ़ॉर्म-विशिष्ट podman-compose फ़ाइलें या इंस्टॉलेशन स्क्रिप्ट प्रदान नहीं करता है। आपका AI एजेंट नीचे दिए गए संदर्भों को पढ़ता है और आपके OS, आर्किटेक्चर और वातावरण के अनुसार स्वचालित रूप से सेटअप को अनुकूलित करता है।
 
 **सेवाओं का अवलोकन:**
 
 | सेवा | कैसे | संदर्भ |
 |---|---|---|
-| SearXNG | Docker, `:8080` | [docs.searxng.org](https://docs.searxng.org/admin/installation-docker.html) |
-| Camofox | Docker, `:9377` | [github.com/jo-inc/camofox-browser](https://github.com/jo-inc/camofox-browser) |
+| SearXNG | Podman, `:8080` | [docs.searxng.org](https://docs.searxng.org/admin/installation.html) |
+| Camofox | Podman, `:9377` | [github.com/jo-inc/camofox-browser](https://github.com/jo-inc/camofox-browser) |
 | CloakBrowser | npm (शामिल) | `scripts/cloak/cloak-fetch.mjs` |
 
 **AI एजेंट के लिए — ये फ़ाइलें पढ़ें:**
@@ -209,7 +209,7 @@ browser-search प्लेटफ़ॉर्म-विशिष्ट docker-co
 | `scripts/cloak/cloak-fetch.mjs` | CloakBrowser CLI उपयोग और सभी विकल्प |
 | `scripts/setup-dependencies.sh` | सिस्टम निर्भरताएँ |
 | `scripts/check-browser-search.sh` | स्थापना के बाद सत्यापन |
-| `docker/setup.md` | Docker सेटअप टिप्स |
+| `podman/setup.md` | Podman सेटअप टिप्स |
 
 **नोट:** `SKILL.md` **OpenCode** सिंटैक्स (`exec`, `curl`) के लिए लिखी गई है। यदि आपका एजेंट कोई अलग फ़ॉर्मेट (Claude Code, Cursor, आदि) का उपयोग करता है, तो इसे पढ़ें और स्किल का उपयोग करने से पहले कमांड को अपने एजेंट के सिंटैक्स में बदलें।
 
@@ -241,8 +241,8 @@ browser-search में सुरक्षा सख्तीकरण की �
 
 ### सर्वोत्तम अभ्यास
 
-- **API कुंजियाँ।** पर्यावरण चर (`$CAMOFOX_API_KEY`) या Docker के लिए `--env-file` का उपयोग करें। कभी भी कमांड लाइन पर कुंजियाँ न चिपकाएँ — वे `ps aux` और शेल इतिहास में दिखाई देती हैं।
-- **Docker बाइंडिंग।** पोर्ट मैपिंग के लिए हमेशा `127.0.0.1:` उपसर्ग का उपयोग करें (`-p 127.0.0.1:9377:9377`). कभी भी `0.0.0.0` पर एक्सपोज़ न करें।
+- **API कुंजियाँ।** पर्यावरण चर (`$CAMOFOX_API_KEY`) या Podman के लिए `--env-file` का उपयोग करें। कभी भी कमांड लाइन पर कुंजियाँ न चिपकाएँ — वे `ps aux` और शेल इतिहास में दिखाई देती हैं।
+- **Podman बाइंडिंग।** पोर्ट मैपिंग के लिए हमेशा `127.0.0.1:` उपसर्ग का उपयोग करें (`-p 127.0.0.1:9377:9377`). कभी भी `0.0.0.0` पर एक्सपोज़ न करें।
 - **URL एन्कोडिंग।** curl के साथ `--data-urlencode` का उपयोग करें — कभी भी कच्चे इनपुट को URLs में इंटरपोलेट न करें।
 - **संस्करण पिनिंग।** निर्भरताएँ सटीक संस्करण (कोई `^` रेंज नहीं) और `package-lock.json` का उपयोग करती हैं ताकि पुनरुत्पादनीय बिल्ड सुनिश्चित हो सकें।
 

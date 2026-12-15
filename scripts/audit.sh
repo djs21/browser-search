@@ -8,7 +8,7 @@
 #    - package-lock.json presence
 #    - .npmrc configuration
 #    - .gitignore completeness
-#    - Docker port binding (127.0.0.1)
+#    - Podman port binding (127.0.0.1)
 #    - API key exposure in files
 #    - npm audit (if node_modules exists)
 #
@@ -129,30 +129,32 @@ fi
 echo ""
 
 # ═════════════════════════════════════════════════════════════════
-#  CHECK 5 — Docker port binding
+#  CHECK 5 — Podman port binding
 # ═════════════════════════════════════════════════════════════════
-echo "─── Docker Security ───"
-DOCKER_SETUP="$REPO_DIR/docker/setup.md"
+echo "─── Podman Security ───"
+PODMAN_SETUP="$REPO_DIR/podman/setup.md"
 SKILL_MD="$REPO_DIR/SKILL.md"
 
-if [ -f "$DOCKER_SETUP" ]; then
-  if grep -qE '\-p 127\.0\.0\.1:' "$DOCKER_SETUP"; then
-    ok "docker/setup.md uses 127.0.0.1 binding"
+if [ -f "$PODMAN_SETUP" ]; then
+  if grep -qE -- '-p 127\.0\.0\.1:' "$PODMAN_SETUP"; then
+    ok "podman/setup.md uses 127.0.0.1 binding"
   else
-    fail "docker/setup.md missing 127.0.0.1 binding — ports exposed to 0.0.0.0"
+    fail "podman/setup.md missing 127.0.0.1 binding — ports exposed to 0.0.0.0"
   fi
-  if grep -qE '\-\-env-file' "$DOCKER_SETUP"; then
-    ok "docker/setup.md uses --env-file for API keys"
+  if grep -qE -- '--env-file' "$PODMAN_SETUP"; then
+    ok "podman/setup.md uses --env-file for API keys"
   else
-    warn "docker/setup.md should use --env-file instead of -e for API keys"
+    warn "podman/setup.md should use --env-file instead of -e for API keys"
   fi
+else
+  fail "podman/setup.md missing"
 fi
 
 if [ -f "$SKILL_MD" ]; then
-  if grep -qE '\-p 127\.0\.0\.1:' "$SKILL_MD"; then
+  if grep -qE -- '-p 127\.0\.0\.1:' "$SKILL_MD"; then
     ok "SKILL.md uses 127.0.0.1 binding"
   else
-    warn "SKILL.md should use 127.0.0.1 binding in Docker examples"
+    warn "SKILL.md should use 127.0.0.1 binding in Podman examples"
   fi
 fi
 echo ""

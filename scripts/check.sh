@@ -4,7 +4,7 @@
 # =============================================================================
 #
 #  Verifies the status of browser-search components:
-#    - Docker accessibility
+#    - Podman accessibility
 #    - SearXNG container (health check)
 #    - Camofox container (health check)
 #    - CloakBrowser npm module
@@ -36,9 +36,9 @@ fail() { echo -e "[${RED}✗${NC}] $1"; PASSED=false; }
 info() { echo -e "[${CYAN}i${NC}] $1"; }
 sep()  { echo ""; }
 
-docker_running_name() {
+podman_running_name() {
     local pattern="$1"
-    docker ps --filter "status=running" --format '{{.Names}}' 2>/dev/null \
+    podman ps --filter "status=running" --format '{{.Names}}' 2>/dev/null \
         | grep -E "$pattern" | head -1 || true
 }
 
@@ -87,18 +87,18 @@ echo "  $(date '+%Y-%m-%d %H:%M:%S')"
 echo "=================================================="
 echo ""
 
-echo "─── Docker ───"
-if docker --version >/dev/null 2>&1; then
-    DOCKER_VER=$(docker --version 2>/dev/null | awk '{print $3}' | tr -d ',')
-    ok "Docker $DOCKER_VER"
+echo "─── Podman ───"
+if podman --version >/dev/null 2>&1; then
+    PODMAN_VER=$(podman --version 2>/dev/null | awk '{print $3}' | tr -d ',')
+    ok "Podman $PODMAN_VER"
 else
-    fail "Docker not installed or not accessible"
-    warn "SearXNG and Camofox require Docker"
+    fail "Podman not installed or not accessible"
+    warn "SearXNG and Camofox require Podman"
 fi
 sep
 
 echo "─── SearXNG ───"
-SEARXNG_NAME=$(docker_running_name 'searxng')
+SEARXNG_NAME=$(podman_running_name 'searxng')
 if searxng_api_ok; then
     HEALTH=$(curl -s --max-time 10 "${SEARXNG_URL}?format=json&q=health" 2>/dev/null || echo "")
     RESULT_COUNT=$(echo "$HEALTH" | python3 -c "import sys,json; d=json.load(sys.stdin); print(len(d.get('results',[])))" 2>/dev/null || echo "?")
@@ -107,17 +107,17 @@ if searxng_api_ok; then
     ok "SearXNG running (${LABEL}, ${RESULT_COUNT} results in test query)"
 elif [ -n "$SEARXNG_NAME" ]; then
     warn "SearXNG container running ($SEARXNG_NAME) but API not responding at ${SEARXNG_URL}"
-elif docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qE 'searxng'; then
+elif podman ps -a --format '{{.Names}}' 2>/dev/null | grep -qE 'searxng'; then
     warn "SearXNG container exists but is not running"
 else
     warn "SearXNG container not found"
-    info "To install: https://docs.searxng.org/admin/installation-docker.html"
+    info "See podman/setup.md for setup instructions"
     info "Bind locally: set SEARXNG_HOST=127.0.0.1 in searxng/.env"
 fi
 sep
 
 echo "─── Camofox ───"
-CAMOFOX_NAME=$(docker_running_name 'camofox')
+CAMOFOX_NAME=$(podman_running_name 'camofox')
 if camofox_api_ok; then
     HEALTH=$(curl -s --max-time 5 "${CAMOFOX_URL}/health" 2>/dev/null || echo "")
     BROWSER_OK=$(echo "$HEALTH" | python3 -c "import sys,json; print(json.load(sys.stdin).get('browserConnected','?'))" 2>/dev/null || echo "?")
@@ -127,12 +127,12 @@ if camofox_api_ok; then
     ok "Camofox running (${LABEL}, browserConnected: ${BROWSER_OK}, tabs: ${TAB_COUNT})"
 elif [ -n "$CAMOFOX_NAME" ]; then
     warn "Camofox container running ($CAMOFOX_NAME) but API not responding at ${CAMOFOX_URL}"
-elif docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qE 'camofox'; then
+elif podman ps -a --format '{{.Names}}' 2>/dev/null | grep -qE 'camofox'; then
     warn "Camofox container exists but is not running"
 else
     warn "Camofox container not found"
     info "Image: ghcr.io/jo-inc/camofox-browser:latest"
-    info "See docker/setup.md"
+    info "See podman/setup.md"
 fi
 sep
 

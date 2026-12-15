@@ -38,7 +38,7 @@ results with Camofox (or CloakBrowser if the site is protected).
 
 - **100% free, self-hosted, unlimited.** No API keys to buy, no
   subscriptions, no rate limits. Everything runs on your machine,
-  Docker and npm. Unlimited usage, zero cost.
+  Podman and npm. Unlimited usage, zero cost.
 
 - **Lightweight, runs anywhere.** Built and tested on a Raspberry Pi
   — if it runs there, it runs everywhere. Minimal resource consumption,
@@ -96,7 +96,7 @@ flow improvements, and orchestration updates over time. 🚀
 │  │    Search    │                                       │
 │  │              │                                       │
 │  │  SearXNG     │   search engines → URLs               │
-│  │  (Docker)    │   JSON results, fast                  │
+│  │  (Podman)    │   JSON results, fast                  │
 │  │  :8080       │                                       │
 │  └──────────────┘                                       │
 │         │                                               │
@@ -107,7 +107,7 @@ flow improvements, and orchestration updates over time. 🚀
 │  │                                     │                │
 │  │  ┌──────────────┐                   │                │
 │  │  │   Camofox    │  browser + REST   │                │
-│  │  │  (Docker)    │  JS, click, eval  │                │
+│  │  │  (Podman)    │  JS, click, eval  │                │
 │  │  │  :9377       │                   │                │
 │  │  └──────┬───────┘                   │                │
 │  │         │                           │                │
@@ -125,7 +125,7 @@ flow improvements, and orchestration updates over time. 🚀
 
 ### Phase 1 — Search with SearXNG
 
-Docker container on `localhost:8080`. Metasearch engine that queries
+Podman container on `localhost:8080`. Metasearch engine that queries
 Google, Wikipedia, Bing, DuckDuckGo and many others simultaneously.
 JSON output with titles, snippets, and URLs.
 
@@ -140,7 +140,7 @@ whether to browse them with Camofox or CloakBrowser based on the site.
 
 ### Phase 2 — Browse with Camofox
 
-Docker container on `localhost:9377`. Exposes a full Firefox browser
+Podman container on `localhost:9377`. Exposes a full Firefox browser
 through a REST API. The agent can create tabs, navigate, click,
 scroll, execute arbitrary JavaScript, and structure data.
 
@@ -244,18 +244,18 @@ cd browser-search
 npm install
 ```
 
-CloakBrowser is installed by npm. SearXNG and Camofox require separate Docker containers — make sure they are running before using the skill.
+CloakBrowser is installed by npm. SearXNG and Camofox require separate Podman containers — the skill starts them automatically with `podman` if they are not running.
 
 Show this README to your AI agent for a complete installation tailored to your environment and platform.
 
-browser-search does not provide platform-specific docker-compose files or install scripts. Your AI agent reads the references below and adapts the setup to your OS, architecture, and environment automatically.
+browser-search does not provide platform-specific podman-compose files or install scripts. Your AI agent reads the references below and adapts the setup to your OS, architecture, and environment automatically.
 
 **Services overview:**
 
 | Service | How | Reference |
 |---|---|---|
-| SearXNG | Docker, `:8080` | [docs.searxng.org](https://docs.searxng.org/admin/installation-docker.html) |
-| Camofox | Docker, `:9377` | [github.com/jo-inc/camofox-browser](https://github.com/jo-inc/camofox-browser) |
+| SearXNG | Podman, `:8080` | [docs.searxng.org](https://docs.searxng.org/admin/installation.html) |
+| Camofox | Podman, `:9377` | [github.com/jo-inc/camofox-browser](https://github.com/jo-inc/camofox-browser) |
 | CloakBrowser | npm (included) | `scripts/cloak/cloak-fetch.mjs` |
 
 **For the AI agent — read these files:**
@@ -266,7 +266,7 @@ browser-search does not provide platform-specific docker-compose files or instal
 | `scripts/cloak/cloak-fetch.mjs` | CloakBrowser CLI usage and all options |
 | `scripts/setup-dependencies.sh` | System dependencies |
 | `scripts/check-browser-search.sh` | Post-installation verification |
-| `docker/setup.md` | Docker setup tips |
+| `podman/setup.md` | Podman setup tips |
 
 **Note:** `SKILL.md` is written for **OpenCode** syntax (`exec`, `curl`).
 If your agent uses a different format (Claude Code, Cursor, etc.), read it
@@ -301,8 +301,8 @@ browser-search includes multiple layers of security hardening:
 
 ### Best practices
 
-- **API keys.** Use environment variables (`$CAMOFOX_API_KEY`) or `--env-file` for Docker. Never paste keys on the command line — they appear in `ps aux` and shell history.
-- **Docker binding.** Always use `127.0.0.1:` prefix for port mapping (`-p 127.0.0.1:9377:9377`). Never expose to `0.0.0.0`.
+- **API keys.** Use environment variables (`$CAMOFOX_API_KEY`) or `--env-file` for Podman. Never paste keys on the command line — they appear in `ps aux` and shell history.
+- **Podman binding.** Always use `127.0.0.1:` prefix for port mapping (`-p 127.0.0.1:9377:9377`). Never expose to `0.0.0.0`.
 - **URL encoding.** Use `--data-urlencode` with curl — never interpolate raw input into URLs.
 - **Version pinning.** Dependencies use exact versions (no `^` caret ranges) and `package-lock.json` for reproducible builds.
 

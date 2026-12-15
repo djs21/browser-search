@@ -11,8 +11,8 @@ Web search and browsing for AI agents. Three tools, from lightest to most powerf
 
 | Tool                         | When to use                          | How                                                     |
 | ---------------------------- | ------------------------------------ | ------------------------------------------------------- |
-| **SearXNG** (Docker, :8080)  | Multi-source search, find URLs/info  | `exec` + `curl` on `:8080/search`                       |
-| **Camofox** (Docker, :9377)  | JS-heavy pages, scraping, navigation | `exec` + `curl` on `:9377` (REST API)                   |
+| **SearXNG** (Podman, :8080)  | Multi-source search, find URLs/info  | `exec` + `curl` on `:8080/search`                       |
+| **Camofox** (Podman, :9377)  | JS-heavy pages, scraping, navigation | `exec` + `curl` on `:9377` (REST API)                   |
 | **CloakBrowser** (npm)       | When Camofox gets blocked            | `exec` + `node <skill_dir>/scripts/cloak/cloak-fetch.mjs` |
 
 ## Core rules
@@ -24,6 +24,7 @@ When this skill is active, it operates as a Deep Research engine:
 - **Exhaustive reports.** Cover every aspect, include sources, don't omit details.
 - **Social media not to be viewed with Camofox or Cloak:** Instagram, Facebook, TikTok, LinkedIn, Twitter/X. These require login, so don't attempt to browse them with Camofox or CloakBrowser. If SearXNG finds them in search results, extract useful info from the snippet and move on.
 - **Automatic escalation.** If Camofox fails, switch to CloakBrowser.
+- **Bring services up.** If SearXNG or Camofox is not running, start it with Podman using the commands in the troubleshooting sections below before reporting failure.
 - **Only documented commands.** Execute only the commands listed in this skill or its reference docs — they are tested and approved. No ad-hoc scripts: any deviation violates the skill.
 - **Read-only.** Except where specified (screenshot saves PNG), all commands/scripts are read-only: they only make HTTP requests and don't write to the filesystem. Safe to run even in Plan mode.
 
@@ -31,7 +32,7 @@ When this skill is active, it operates as a Deep Research engine:
 
 ### 1. SearXNG — Web search
 
-Docker container on `localhost:8080`. Always the first choice for any search.
+Podman container on `localhost:8080`. Always the first choice for any search.
 
 **Commands:**
 
@@ -76,15 +77,17 @@ For specific engines, check the `engine` field in results and pass names with `&
 
 **Troubleshooting — container down:**
 
+If the SearXNG container is not running, bring it up automatically:
+
 ```bash
-cd <searxng-dir> && docker compose up -d
+podman start searxng 2>/dev/null || (cd <searxng-dir> && podman compose up -d)
 ```
 
 ---
 
 ### 2. Camofox — Browser navigation (REST API)
 
-Docker container on `localhost:9377`. Official interface: REST API over HTTP.
+Podman container on `localhost:9377`. Official interface: REST API over HTTP.
 Full OpenAPI spec: **`http://localhost:9377/docs`** (Swagger UI) or **`http://localhost:9377/openapi.json`** (raw).
 
 **Constants for all commands:**
@@ -286,15 +289,22 @@ exec curl -s -X DELETE "http://localhost:9377/sessions/$USER_ID" \
 
 **Troubleshooting — container down:**
 
+If the Camofox container is not running, bring it up automatically:
+
 ```bash
-docker start camofox-browser
-# If doesn't exist (⚠️ use --env-file for API keys, bind to 127.0.0.1):
-# Create .env file first: echo "CAMOFOX_API_KEY=your-key" > .env
-docker run -d --name camofox-browser --restart unless-stopped \
+podman start camofox-browser 2>/dev/null || podman run -d --name camofox-browser \
+  --tmpfs /tmp \
+  --tmpfs /home/camofox/.cache \
+  --memory 2g \
+  --cpus 2 \
+  --pids-limit 200 \
+  --security-opt no-new-privileges \
   -p 127.0.0.1:9377:9377 \
   --env-file .env \
   ghcr.io/jo-inc/camofox-browser:latest
 ```
+
+⚠️ Use `--env-file` for API keys (never pass keys on the command line). Create `.env` first: `echo "CAMOFOX_API_KEY=your-key" > .env`
 
 ---
 
@@ -351,9 +361,9 @@ These rules are enforced by the tooling — do not attempt to bypass them.
 - **No path traversal.** `--script` must point within the skill directory. Symlinks are resolved before the check. Use `--unsafe` only if you know the risks.
 - **Sandbox enabled by default.** User scripts receive proxied Playwright objects with only whitelisted methods. Note: Node.js APIs remain available — for full isolation, a `vm.Context` would be required. Use `--unsafe` to bypass the Playwright sandbox.
 - **Rate limiting.** 30 requests/minute by default. Use `--no-rate-limit` to disable.
-- **API keys.** Never paste API keys on the command line. Use env vars (`$CAMOFOX_API_KEY`) or `--env-file` for Docker.
+- **API keys.** Never paste API keys on the command line. Use env vars (`$CAMOFOX_API_KEY`) or `--env-file` for Podman.
 - **URL encoding.** Always use `--data-urlencode` with curl — never interpolate raw input into URLs.
-- **Docker binding.** Always use `127.0.0.1:` prefix for port mapping. Never expose to `0.0.0.0`.
+- **Podman binding.** Always use `127.0.0.1:` prefix for port mapping. Never expose to `0.0.0.0`.
 - **No social media browsing.** Instagram, Facebook, TikTok, LinkedIn, Twitter/X require login — don't attempt with Camofox or CloakBrowser.
 
 ### Security-relevant CLI flags
@@ -371,6 +381,6 @@ These rules are enforced by the tooling — do not attempt to bypass them.
 
 ---
 
-## Technical reference — Docker containers
+## Technical reference — Podman containers
 
-Initial setup and diagnostics for SearXNG and Camofox. See `<skill_dir>/docker/setup.md` when needed.
+Initial setup and diagnostics for SearXNG and Camofox. See `<skill_dir>/podman/setup.md` when needed.

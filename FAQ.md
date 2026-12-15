@@ -7,10 +7,10 @@
 subscriptions, no usage limits, no metered requests. Everything runs on your
 own machine:
 
-- **SearXNG** — free and open source metasearch engine (Docker).
+- **SearXNG** — free and open source metasearch engine (Podman).
   It queries Google, Bing, DuckDuckGo, Wikipedia and dozens of other
   engines simultaneously, aggregating results locally.
-- **Camofox** — free and open source browser REST API (Docker).
+- **Camofox** — free and open source browser REST API (Podman).
   Built on top of the Camoufox Firefox fork (MIT licensed).
 - **CloakBrowser** — npm package with a permissive license.
   The Chromium binary downloaded by CloakBrowser is proprietary but
@@ -23,20 +23,20 @@ is the hardware to run it — which can be as little as a Raspberry Pi.
 </details>
 
 <details>
-<summary>Why is CloakBrowser installed via npm instead of Docker?</summary>
+<summary>Why is CloakBrowser installed via npm instead of Podman?</summary>
 
 CloakBrowser is available both via npm (`cloakbrowser` package) and as an
-official Docker image (`cloakhq/cloakbrowser`). browser-search uses npm by
+official container image (`cloakhq/cloakbrowser`). browser-search uses npm by
 default:
 
 - **CloakBrowser is the last resort** in the escalation chain (~10% of cases),
   designed as fire-and-forget: `launch()` → navigate → `close()`. Running it
   on-demand avoids keeping a ~200MB container idle 24/7 for marginal use.
 - **Resource-conscious design.** browser-search is built and tested on Raspberry
-  Pi — every MB counts. An always-on Docker container for a tool used once
+  Pi — every MB counts. An always-on Podman container for a tool used once
   every ten requests is wasteful.
-- **Users can choose Docker.** Since the official image exists, anyone on a
-  desktop or server can adapt the skill to use Docker instead of npm. The npm
+- **Users can choose Podman.** Since the official image exists, anyone on a
+  desktop or server can adapt the skill to use Podman instead of npm. The npm
   default optimises for the RPi use case while keeping the option open.
 
 To mitigate npm risks, browser-search includes:
@@ -60,9 +60,9 @@ proprietary, as documented in the README's residual risks section).
 the agent to use all three. Each tool has a distinct role and the agent
 assumes all are available:
 
-- **SearXNG** (Docker, :8080) — metasearch engine. The agent's entry point
+- **SearXNG** (Podman, :8080) — metasearch engine. The agent's entry point
   for any research query. Without it, there is no search phase.
-- **Camofox** (Docker, :9377) — full browser via REST API. The agent uses
+- **Camofox** (Podman, :9377) — full browser via REST API. The agent uses
   it for the ~90% of sites that are not protected by advanced anti-bot
   systems. It provides snapshots, JavaScript evaluation, Readability.js
   article extraction, and interaction (click, scroll, type).
@@ -141,7 +141,7 @@ which supports **70+ agents** out of the box. If your agent doesn't support
 `npx skills`, you can simply clone the repo and point your agent to
 `SKILL.md` manually.
 
-The infrastructure (Docker containers, npm packages) is the same regardless
+The infrastructure (Podman containers, npm packages) is the same regardless
 of which agent you use.
 
 </details>
@@ -179,7 +179,7 @@ Real-world reference numbers from the README:
 **Yes.** The ports used by SearXNG and Camofox are fully customizable.
 
 You can ask your AI agent to change them, or do it yourself by editing
-the port references in `SKILL.md` and the Docker configuration — either
+the port references in `SKILL.md` and the Podman configuration — either
 way, the agent will adapt automatically.
 
 For example, you can tell your agent: *"Use port 8888 for SearXNG and
@@ -187,8 +187,8 @@ For example, you can tell your agent: *"Use port 8888 for SearXNG and
 
 Default ports are `8080` (SearXNG) and `9377` (Camofox).
 
-For SearXNG Docker, set `SEARXNG_HOST=127.0.0.1` in `searxng/.env` so the
-search API is not exposed on `0.0.0.0` (see [SearXNG docker docs](https://docs.searxng.org/admin/installation-docker.html)).
+For SearXNG under Podman, set `SEARXNG_HOST=127.0.0.1` in `searxng/.env` so the
+search API is not exposed on `0.0.0.0` (see [SearXNG docs](https://docs.searxng.org/admin/installation.html)).
 
 </details>
 

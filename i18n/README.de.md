@@ -22,7 +22,7 @@ Der typische Ablauf: Der Agent sucht zuerst mit SearXNG, dann durchsucht er die 
 
 ## Vorteile
 
-- **100% kostenlos, selbst gehostet, unbegrenzt.** Keine API-Schlüssel zu kaufen, keine Abonnements, keine Ratenbegrenzungen. Alles läuft auf Ihrer Maschine, Docker und npm. Unbegrenzte Nutzung, null Kosten.
+- **100% kostenlos, selbst gehostet, unbegrenzt.** Keine API-Schlüssel zu kaufen, keine Abonnements, keine Ratenbegrenzungen. Alles läuft auf Ihrer Maschine, Podman und npm. Unbegrenzte Nutzung, null Kosten.
 
 - **Leicht, läuft überall.** Entwickelt und getestet auf einem Raspberry Pi — wenn es dort läuft, läuft es überall. Minimaler Ressourcenverbrauch, keine schwere Infrastruktur erforderlich, läuft 24/7 auf stromsparender Hardware.
 
@@ -58,7 +58,7 @@ Diese drei Werkzeuge wurden ausgewählt, weil sie den aktuellen Stand der Techni
 │  │    Suche     │                                       │
 │  │               │                                       │
 │  │  SearXNG      │  Suchmaschinen → URLs                │
-│  │  (Docker)     │  JSON-Ergebnisse, schnell            │
+│  │  (Podman)     │  JSON-Ergebnisse, schnell            │
 │  │  :8080        │                                       │
 │  └──────────────┘                                       │
 │         │                                                │
@@ -69,7 +69,7 @@ Diese drei Werkzeuge wurden ausgewählt, weil sie den aktuellen Stand der Techni
 │  │                                      │                │
 │  │  ┌──────────────┐                   │                │
 │  │  │   Camofox    │  Browser + REST   │                │
-│  │  │  (Docker)    │  JS, Klick, eval  │                │
+│  │  │  (Podman)    │  JS, Klick, eval  │                │
 │  │  │  :9377       │                   │                │
 │  │  └──────┬───────┘                   │                │
 │  │         │                           │                │
@@ -87,7 +87,7 @@ Diese drei Werkzeuge wurden ausgewählt, weil sie den aktuellen Stand der Techni
 
 ### Phase 1 — Suche mit SearXNG
 
-Docker-Container auf `localhost:8080`. Metasuchmaschine, die gleichzeitig Google, Wikipedia, Bing, DuckDuckGo und viele andere abfragt. JSON-Ausgabe mit Titeln, Ausschnitten und URLs.
+Podman-Container auf `localhost:8080`. Metasuchmaschine, die gleichzeitig Google, Wikipedia, Bing, DuckDuckGo und viele andere abfragt. JSON-Ausgabe mit Titeln, Ausschnitten und URLs.
 
 **Beispiel:**
 
@@ -99,7 +99,7 @@ Der Agent hat nun eine Liste von zu besuchenden URLs und entscheidet autonom, ob
 
 ### Phase 2 — Browsen mit Camofox
 
-Docker-Container auf `localhost:9377`. Stellt einen vollständigen Firefox-Browser über eine REST-API bereit. Der Agent kann Tabs erstellen, navigieren, klicken, scrollen, beliebiges JavaScript ausführen und Daten strukturieren.
+Podman-Container auf `localhost:9377`. Stellt einen vollständigen Firefox-Browser über eine REST-API bereit. Der Agent kann Tabs erstellen, navigieren, klicken, scrollen, beliebiges JavaScript ausführen und Daten strukturieren.
 
 **Enthalten:** Mozillas Readability.js zum Extrahieren sauberer Artikel, Entfernen von Navigation, Seitenleiste und Werbung (~70% Token-Ersparnis).
 
@@ -187,18 +187,18 @@ cd browser-search
 npm install
 ```
 
-CloakBrowser wird per npm installiert. SearXNG und Camofox benötigen separate Docker-Container — stelle sicher, dass sie laufen, bevor du die Skill verwendest.
+CloakBrowser wird per npm installiert. SearXNG und Camofox benötigen separate Podman-Container — stelle sicher, dass sie laufen, bevor du die Skill verwendest.
 
 Zeigen Sie dieses README Ihrem KI-Agenten für eine vollständige, auf Ihre Umgebung und Plattform zugeschnittene Installation.
 
-browser-search stellt keine plattformspezifischen docker-compose-Dateien oder Installationsskripte bereit. Dein KI-Agent liest die folgenden Referenzen und passt das Setup automatisch an dein Betriebssystem, deine Architektur und Umgebung an.
+browser-search stellt keine plattformspezifischen podman-compose-Dateien oder Installationsskripte bereit. Dein KI-Agent liest die folgenden Referenzen und passt das Setup automatisch an dein Betriebssystem, deine Architektur und Umgebung an.
 
 **Diensteübersicht:**
 
 | Dienst | Wie | Referenz |
 |---|---|---|
-| SearXNG | Docker, `:8080` | [docs.searxng.org](https://docs.searxng.org/admin/installation-docker.html) |
-| Camofox | Docker, `:9377` | [github.com/jo-inc/camofox-browser](https://github.com/jo-inc/camofox-browser) |
+| SearXNG | Podman, `:8080` | [docs.searxng.org](https://docs.searxng.org/admin/installation.html) |
+| Camofox | Podman, `:9377` | [github.com/jo-inc/camofox-browser](https://github.com/jo-inc/camofox-browser) |
 | CloakBrowser | npm (enthalten) | `scripts/cloak/cloak-fetch.mjs` |
 
 **Für den KI-Agenten — lesen Sie diese Dateien:**
@@ -209,7 +209,7 @@ browser-search stellt keine plattformspezifischen docker-compose-Dateien oder In
 | `scripts/cloak/cloak-fetch.mjs` | CloakBrowser CLI-Nutzung und alle Optionen |
 | `scripts/setup-dependencies.sh` | Systemabhängigkeiten |
 | `scripts/check-browser-search.sh` | Überprüfung nach der Installation |
-| `docker/setup.md` | Docker-Einrichtungstipps |
+| `podman/setup.md` | Podman-Einrichtungstipps |
 
 **Hinweis:** `SKILL.md` ist für die **OpenCode**-Syntax (`exec`, `curl`) geschrieben. Wenn Ihr Agent ein anderes Format verwendet (Claude Code, Cursor, etc.), lesen Sie sie und konvertieren Sie die Befehle in die Syntax Ihres Agenten, bevor Sie die Skill verwenden.
 
@@ -241,8 +241,8 @@ browser-search enthält mehrere Sicherheitsschichten:
 
 ### Bewährte Praktiken
 
-- **API-Schlüssel.** Verwende Umgebungsvariablen (`$CAMOFOX_API_KEY`) oder `--env-file` für Docker. Füge Schlüssel niemals in der Befehlszeile ein — sie erscheinen in `ps aux` und im Shell-Verlauf.
-- **Docker-Bindung.** Verwende immer das Präfix `127.0.0.1:` für das Port-Mapping (`-p 127.0.0.1:9377:9377`). Niemals auf `0.0.0.0` exponieren.
+- **API-Schlüssel.** Verwende Umgebungsvariablen (`$CAMOFOX_API_KEY`) oder `--env-file` für Podman. Füge Schlüssel niemals in der Befehlszeile ein — sie erscheinen in `ps aux` und im Shell-Verlauf.
+- **Podman-Bindung.** Verwende immer das Präfix `127.0.0.1:` für das Port-Mapping (`-p 127.0.0.1:9377:9377`). Niemals auf `0.0.0.0` exponieren.
 - **URL-Kodierung.** Verwende `--data-urlencode` mit curl — interpoliere niemals rohe Eingaben in URLs.
 - **Version-Pinning.** Abhängigkeiten verwenden exakte Versionen (keine `^`-Bereiche) und `package-lock.json` für reproduzierbare Builds.
 

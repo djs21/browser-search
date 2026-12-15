@@ -22,7 +22,7 @@ browser-search는 스킬입니다 — OpenCode, Claude Code, Cursor, OpenClaw �
 
 ## 이점
 
-- **100% 무료, 셀프호스팅, 무제한.** API 키 구매 불필요, 구독 불필요, 속도 제한 없음. 모든 것이 여러분의 머신, Docker 및 npm에서 실행됩니다. 무제한 사용, 비용 제로.
+- **100% 무료, 셀프호스팅, 무제한.** API 키 구매 불필요, 구독 불필요, 속도 제한 없음. 모든 것이 여러분의 머신, Podman 및 npm에서 실행됩니다. 무제한 사용, 비용 제로.
 
 - **가벼움, 어디서나 실행.** Raspberry Pi에서 구축 및 테스트 완료 — 거기서 실행되면 어디서나 실행됩니다. 최소한의 리소스 소비, 무거운 인프라 불필요, 저전력 하드웨어에서 24/7 실행.
 
@@ -58,7 +58,7 @@ browser-search는 스킬입니다 — OpenCode, Claude Code, Cursor, OpenClaw �
 │  │    검색       │                                       │
 │  │               │                                       │
 │  │  SearXNG      │  검색 엔진 → URL                     │
-│  │  (Docker)     │  JSON 결과, 빠름                     │
+│  │  (Podman)     │  JSON 결과, 빠름                     │
 │  │  :8080        │                                       │
 │  └──────────────┘                                       │
 │         │                                                │
@@ -69,7 +69,7 @@ browser-search는 스킬입니다 — OpenCode, Claude Code, Cursor, OpenClaw �
 │  │                                      │                │
 │  │  ┌──────────────┐                   │                │
 │  │  │   Camofox    │  브라우저 + REST  │                │
-│  │  │  (Docker)    │  JS, 클릭, 평가   │                │
+│  │  │  (Podman)    │  JS, 클릭, 평가   │                │
 │  │  │  :9377       │                   │                │
 │  │  └──────┬───────┘                   │                │
 │  │         │                           │                │
@@ -87,7 +87,7 @@ browser-search는 스킬입니다 — OpenCode, Claude Code, Cursor, OpenClaw �
 
 ### 1단계 — SearXNG로 검색
 
-`localhost:8080`에서 Docker 컨테이너 실행. Google, Wikipedia, Bing, DuckDuckGo 등을 동시에 쿼리하는 메타검색 엔진. 제목, 스니펫 및 URL이 포함된 JSON 출력.
+`localhost:8080`에서 Podman 컨테이너 실행. Google, Wikipedia, Bing, DuckDuckGo 등을 동시에 쿼리하는 메타검색 엔진. 제목, 스니펫 및 URL이 포함된 JSON 출력.
 
 **예시:**
 
@@ -99,7 +99,7 @@ curl -s "http://localhost:8080/search?format=json&q=largest+llm+benchmark+2026"
 
 ### 2단계 — Camofox로 브라우징
 
-`localhost:9377`에서 Docker 컨테이너 실행. REST API를 통해 완전한 Firefox 브라우저를 노출합니다. 에이전트는 탭 생성, 탐색, 클릭, 스크롤, 임의 JavaScript 실행 및 데이터 구조화가 가능합니다.
+`localhost:9377`에서 Podman 컨테이너 실행. REST API를 통해 완전한 Firefox 브라우저를 노출합니다. 에이전트는 탭 생성, 탐색, 클릭, 스크롤, 임의 JavaScript 실행 및 데이터 구조화가 가능합니다.
 
 **포함:** Mozilla의 Readability.js로 깔끔한 기사 추출, 네비게이션, 사이드바, 광고 제거 (약 70% 토큰 절약).
 
@@ -187,18 +187,18 @@ cd browser-search
 npm install
 ```
 
-CloakBrowser는 npm으로 설치됩니다. SearXNG와 Camofox는 별도의 Docker 컨테이너가 필요합니다 — 스킬을 사용하기 전에 실행 중인지 확인하세요.
+CloakBrowser는 npm으로 설치됩니다. SearXNG와 Camofox는 별도의 Podman 컨테이너가 필요합니다 — 스킬을 사용하기 전에 실행 중인지 확인하세요.
 
 이 README를 AI 에이전트에 보여주면 환경과 플랫폼에 맞게 완전히 설치합니다.
 
-browser-search는 플랫폼별 docker-compose 파일이나 설치 스크립트를 제공하지 않습니다. AI 에이전트가 아래의 참조를 읽고 OS, 아키텍처, 환경에 맞게 설정을 자동으로 조정합니다.
+browser-search는 플랫폼별 podman-compose 파일이나 설치 스크립트를 제공하지 않습니다. AI 에이전트가 아래의 참조를 읽고 OS, 아키텍처, 환경에 맞게 설정을 자동으로 조정합니다.
 
 **서비스 개요:**
 
 | 서비스 | 방법 | 참조 |
 |---|---|---|
-| SearXNG | Docker, `:8080` | [docs.searxng.org](https://docs.searxng.org/admin/installation-docker.html) |
-| Camofox | Docker, `:9377` | [github.com/jo-inc/camofox-browser](https://github.com/jo-inc/camofox-browser) |
+| SearXNG | Podman, `:8080` | [docs.searxng.org](https://docs.searxng.org/admin/installation.html) |
+| Camofox | Podman, `:9377` | [github.com/jo-inc/camofox-browser](https://github.com/jo-inc/camofox-browser) |
 | CloakBrowser | npm (포함) | `scripts/cloak/cloak-fetch.mjs` |
 
 **AI 에이전트용 — 다음 파일을 읽으세요:**
@@ -209,7 +209,7 @@ browser-search는 플랫폼별 docker-compose 파일이나 설치 스크립트�
 | `scripts/cloak/cloak-fetch.mjs` | CloakBrowser CLI 사용법 및 모든 옵션 |
 | `scripts/setup-dependencies.sh` | 시스템 종속성 |
 | `scripts/check-browser-search.sh` | 설치 후 검증 |
-| `docker/setup.md` | Docker 설정 팁 |
+| `podman/setup.md` | Podman 설정 팁 |
 
 **참고:** `SKILL.md`는 **OpenCode** 구문(`exec`, `curl`)으로 작성되었습니다. 에이전트가 다른 형식(Claude Code, Cursor 등)을 사용하는 경우, 이를 읽고 스킬을 사용하기 전에 명령어를 에이전트 구문으로 변환하세요.
 
@@ -241,8 +241,8 @@ browser-search에는 여러 보안 강화 계층이 포함되어 있습니다:
 
 ### 모범 사례
 
-- **API 키.** 환경 변수(`$CAMOFOX_API_KEY`) 또는 Docker의 `--env-file`을 사용하세요. 명령줄에 키를 붙여넣지 마세요 — `ps aux`와 셸 기록에 나타납니다.
-- **Docker 바인딩.** 포트 매핑에는 항상 `127.0.0.1:` 접두사를 사용하세요(`-p 127.0.0.1:9377:9377`). `0.0.0.0`에 노출하지 마세요.
+- **API 키.** 환경 변수(`$CAMOFOX_API_KEY`) 또는 Podman의 `--env-file`을 사용하세요. 명령줄에 키를 붙여넣지 마세요 — `ps aux`와 셸 기록에 나타납니다.
+- **Podman 바인딩.** 포트 매핑에는 항상 `127.0.0.1:` 접두사를 사용하세요(`-p 127.0.0.1:9377:9377`). `0.0.0.0`에 노출하지 마세요.
 - **URL 인코딩.** curl과 함께 `--data-urlencode`를 사용하세요 — 원시 입력을 URL에 직접 삽입하지 마세요.
 - **버전 고정.** 종속성은 정확한 버전(`^` 범위 없음)과 `package-lock.json`을 사용하여 재현 가능한 빌드를 보장합니다.
 

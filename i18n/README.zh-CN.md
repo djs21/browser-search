@@ -22,7 +22,7 @@ browser-search是一项技能——一套为OpenCode、Claude Code、Cursor、Op
 
 ## 优势
 
-- **100%免费、自托管、无限制。** 无需购买API密钥，无需订阅，无速率限制。一切在你的机器上运行，Docker和npm。无限使用，零成本。
+- **100%免费、自托管、无限制。** 无需购买API密钥，无需订阅，无速率限制。一切在你的机器上运行，Podman和npm。无限使用，零成本。
 
 - **轻量级，随处运行。** 在树莓派上构建和测试——如果能在那里运行，就能在任何地方运行。资源消耗极低，无需重型基础设施，可在低功耗硬件上全天候运行。
 
@@ -58,7 +58,7 @@ browser-search是一项技能——一套为OpenCode、Claude Code、Cursor、Op
 │  │    搜索       │                                       │
 │  │               │                                       │
 │  │  SearXNG      │  搜索引擎 → URL                      │
-│  │  (Docker)     │  JSON结果, 快速                       │
+│  │  (Podman)     │  JSON结果, 快速                       │
 │  │  :8080        │                                       │
 │  └──────────────┘                                       │
 │         │                                                │
@@ -69,7 +69,7 @@ browser-search是一项技能——一套为OpenCode、Claude Code、Cursor、Op
 │  │                                      │                │
 │  │  ┌──────────────┐                   │                │
 │  │  │   Camofox    │  浏览器 + REST    │                │
-│  │  │  (Docker)    │  JS, 点击, 评估   │                │
+│  │  │  (Podman)    │  JS, 点击, 评估   │                │
 │  │  │  :9377       │                   │                │
 │  │  └──────┬───────┘                   │                │
 │  │         │                           │                │
@@ -87,7 +87,7 @@ browser-search是一项技能——一套为OpenCode、Claude Code、Cursor、Op
 
 ### 第一阶段 — 使用SearXNG搜索
 
-Docker容器运行在`localhost:8080`。元搜索引擎，同时查询Google、Wikipedia、Bing、DuckDuckGo等多个引擎。JSON输出包含标题、摘要和URL。
+Podman容器运行在`localhost:8080`。元搜索引擎，同时查询Google、Wikipedia、Bing、DuckDuckGo等多个引擎。JSON输出包含标题、摘要和URL。
 
 **示例：**
 
@@ -99,7 +99,7 @@ curl -s "http://localhost:8080/search?format=json&q=largest+llm+benchmark+2026"
 
 ### 第二阶段 — 使用Camofox浏览
 
-Docker容器运行在`localhost:9377`。通过REST API暴露完整的Firefox浏览器。代理可以创建标签页、导航、点击、滚动、执行任意JavaScript和结构化数据。
+Podman容器运行在`localhost:9377`。通过REST API暴露完整的Firefox浏览器。代理可以创建标签页、导航、点击、滚动、执行任意JavaScript和结构化数据。
 
 **包含：** Mozilla的Readability.js，用于提取干净的文章，去除导航栏、侧边栏和广告（节省约70%的token）。
 
@@ -187,18 +187,18 @@ cd browser-search
 npm install
 ```
 
-CloakBrowser 通过 npm 安装。SearXNG 和 Camofox 需要独立的 Docker 容器 — 在使用技能前请确保它们正在运行。
+CloakBrowser 通过 npm 安装。SearXNG 和 Camofox 需要独立的 Podman 容器 — 在使用技能前请确保它们正在运行。
 
 将此README展示给你的AI代理，它将根据你的环境和平台进行完整安装。
 
-browser-search 不提供特定平台的 docker-compose 文件或安装脚本。你的 AI 代理会读取以下参考信息，并根据你的操作系统、架构和环境自动调整设置。
+browser-search 不提供特定平台的 podman-compose 文件或安装脚本。你的 AI 代理会读取以下参考信息，并根据你的操作系统、架构和环境自动调整设置。
 
 **服务概览：**
 
 | 服务 | 方式 | 参考 |
 |---|---|---|
-| SearXNG | Docker, `:8080` | [docs.searxng.org](https://docs.searxng.org/admin/installation-docker.html) |
-| Camofox | Docker, `:9377` | [github.com/jo-inc/camofox-browser](https://github.com/jo-inc/camofox-browser) |
+| SearXNG | Podman, `:8080` | [docs.searxng.org](https://docs.searxng.org/admin/installation.html) |
+| Camofox | Podman, `:9377` | [github.com/jo-inc/camofox-browser](https://github.com/jo-inc/camofox-browser) |
 | CloakBrowser | npm（已包含） | `scripts/cloak/cloak-fetch.mjs` |
 
 **供AI代理参考——阅读以下文件：**
@@ -209,7 +209,7 @@ browser-search 不提供特定平台的 docker-compose 文件或安装脚本。�
 | `scripts/cloak/cloak-fetch.mjs` | CloakBrowser CLI用法及所有选项 |
 | `scripts/setup-dependencies.sh` | 系统依赖 |
 | `scripts/check-browser-search.sh` | 安装后验证 |
-| `docker/setup.md` | Docker设置技巧 |
+| `podman/setup.md` | Podman设置技巧 |
 
 **注意：** `SKILL.md`是使用**OpenCode**语法（`exec`， `curl`）编写的。如果你的代理使用不同的格式（Claude Code、Cursor等），请阅读它并在使用该技能前将命令转换为你的代理语法。
 
@@ -241,8 +241,8 @@ browser-search 包含多层安全加固：
 
 ### 最佳实践
 
-- **API 密钥。** 使用环境变量（`$CAMOFOX_API_KEY`）或 Docker 的 `--env-file`。切勿在命令行中粘贴密钥 — 它们会出现在 `ps aux` 和 shell 历史记录中。
-- **Docker 绑定。** 端口映射时始终使用 `127.0.0.1:` 前缀（`-p 127.0.0.1:9377:9377`）。切勿暴露在 `0.0.0.0`。
+- **API 密钥。** 使用环境变量（`$CAMOFOX_API_KEY`）或 Podman 的 `--env-file`。切勿在命令行中粘贴密钥 — 它们会出现在 `ps aux` 和 shell 历史记录中。
+- **Podman 绑定。** 端口映射时始终使用 `127.0.0.1:` 前缀（`-p 127.0.0.1:9377:9377`）。切勿暴露在 `0.0.0.0`。
 - **URL 编码。** 使用 curl 时使用 `--data-urlencode` — 切勿将原始输入插入 URL。
 - **版本锁定。** 依赖项使用精确版本（无 `^` 范围）和 `package-lock.json` 以实现可重现的构建。
 

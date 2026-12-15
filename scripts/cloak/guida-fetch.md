@@ -11,7 +11,7 @@ scripts/             →  Reusable scripts for cloak-script.mjs
 
 All based on `launch()` from `cloakbrowser` (official API). Humanization works natively.
 
-> **Docker container removed.** CloakBrowser now runs only via npm (direct mode with `launch()`). ~2s startup per call.
+> **Container image removed.** CloakBrowser now runs only via npm (direct mode with `launch()`). ~2s startup per call.
 
 ## cloak-fetch.mjs — Universal fetch
 
