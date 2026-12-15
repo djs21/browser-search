@@ -4,15 +4,25 @@
   <img src="../img/logoLarge-browser-search.png" alt="browser-search logo" width="80%">
 </p>
 
+<p align="center">
+  <a href="https://github.com/Johell1NS/browser-search/releases"><img src="https://img.shields.io/github/v/release/Johell1NS/browser-search" alt="Release"></a>
+  <a href="https://github.com/Johell1NS/browser-search"><img src="https://img.shields.io/github/stars/Johell1NS/browser-search" alt="GitHub stars"></a>
+  <a href="https://github.com/Johell1NS/browser-search/issues"><img src="https://img.shields.io/github/issues/Johell1NS/browser-search" alt="GitHub issues"></a>
+  <a href="../LICENSE"><img src="https://img.shields.io/github/license/Johell1NS/browser-search" alt="License: MIT"></a>
+  <a href="https://nodejs.org"><img src="https://img.shields.io/badge/node-%3E%3D20.19-brightgreen" alt="Node.js >=20.19"></a>
+  <a href="https://github.com/Johell1NS/browser-search/discussions"><img src="https://img.shields.io/badge/Discussions-GitHub-333333?logo=github&logoColor=white" alt="Discussions"></a>
+  <a href="https://x.com/Johell1NS"><img src="https://img.shields.io/badge/-Follow%20updates-333333?logo=x" alt="Follow updates"></a>
+</p>
+
 > **面向AI代理的技能。** 适用于OpenCode、Claude Code、Cursor、OpenClaw等。使用SearXNG搜索网页，使用Camofox浏览网页，使用CloakBrowser绕过防护。**抗幻觉设计。** 全部自托管、免费、无限制。
 
 ## 为什么存在
 
-browser-search是一项技能——一套为OpenCode、Claude Code、Cursor、OpenClaw等AI代理设计的指令集。它教会你的代理如何使用三个协同工作的开源工具来搜索和浏览网页。
+如今，一个试图浏览网页的AI代理就像一个**戴着面罩的小偷**潜入警察学院。网站的防护系统会拦截它、挑战它、拒绝它。
 
-问题是什么？网络对自动化充满敌意。Cloudflare、Akamai、DataDome和其他反机器人系统会拦截简单的请求。现代网站使用繁重的JavaScript、延迟加载和客户端渲染。单一的解决方案是不够的。
+👮 browser-search扭转了局面：你的代理不再是那个小偷，而是变成了**警察局长**。不再有笨拙的访问尝试。它之所以能走进每一扇门，是因为它拥有正确的工具。SearXNG负责搜索，Camofox负责浏览，当网站强硬对抗时，CloakBrowser出马。
 
-`browser-search`将**三个开源工具**编排成一个专为AI代理设计的搜索和浏览系统。每个工具都有自己的角色，由技能通过升级逻辑、自动选择和即用集成进行编排：
+该技能强制使用确定性脚本，彻底**消除模型幻觉**，即使是最便宜的模型也不例外。三个工具用自然语言描述，但执行是刚性的：模型既不会用错命令，也不会误解输出。结果是每次查询都能**保证成功**——技能和确定性脚本引导模型搜遍网络，直到找到答案。
 
 1. **[SearXNG](https://github.com/searxng/searxng)** — 搜索阶段的元搜索引擎（多源，JSON）
 2. **[Camofox](https://github.com/jo-inc/camofox-browser)** — 可通过REST API导航的浏览器，适用于标准网站
@@ -41,6 +51,17 @@ browser-search是一项技能——一套为OpenCode、Claude Code、Cursor、Op
 - **原生隐形。** CloakBrowser自动检测Cloudflare、Akamai、DataDome、Imperva、PerimeterX和DDoS-Guard挑战，并在提取内容前等待它们解决。
 
 - **适用于任何代理。** SKILL.md是为OpenCode编写的，但其逻辑适用于任何AI代理。相同的README，相同的package.json，一切随处可用。只需询问你的代理如何根据其环境转换该技能。
+
+## 为什么与众不同
+
+大多数面向 AI 代理的网页工具都在墙前止步：当网站抛出 Cloudflare 或 Akamai 验证挑战时，它们只返回一个错误，代理便放弃了。browser-search 生来就是为了穿过这堵墙。
+
+- **一个技能完成 搜索 → 浏览 → 绕过。** 无需手动集成，无需按次计费，无需购买 API 密钥。
+- **三级升级机制。** SearXNG 用于毫秒级搜索，Camofox 处理约 90% 的常规网站，CloakBrowser 在网站设下难关时出手 — 全自动，无需人工干预。
+- **经过验证的反机器人能力。** CloakBrowser 应用了 58 个 C++ 源码级补丁，reCAPTCHA v3 得分 0.9（人类水平，服务器验证），可突破 Cloudflare、Turnstile、DataDome、Akamai、Imperva、PerimeterX 和 DDoS-Guard — 而其他工具只会返回 `blocked_by_challenge`。
+- **免费、私密、自托管。** SearXNG、Camofox 和 CloakBrowser 都在你的机器上运行。零成本、无限制、不计费。
+
+在别人止步的地方，browser-search 继续前行。
 
 ## 🏆 技术前沿
 
@@ -92,7 +113,7 @@ Podman容器运行在`localhost:8080`。元搜索引擎，同时查询Google、W
 **示例：**
 
 ```bash
-curl -s "http://localhost:8080/search?format=json&q=largest+llm+benchmark+2026"
+node scripts/searxng/searxng.mjs search "largest llm benchmark 2026"
 ```
 
 代理现在有了要访问的URL列表，并根据网站自主决定使用Camofox还是CloakBrowser进行浏览。
@@ -106,19 +127,14 @@ Podman容器运行在`localhost:9377`。通过REST API暴露完整的Firefox浏�
 **主要命令：**
 
 ```bash
-# 创建标签页并导航
-curl -s -X POST "http://localhost:9377/tabs" \
-  -H 'Content-Type: application/json' \
-  -d '{"userId":"bot","url":"https://example.com"}'
+# Single-URL extraction (Readability.js, auto-fallback to snapshot)
+node scripts/camofox/camofox.mjs readability "https://example.com"
 
-# 读取快照（无障碍树）
-curl -s "http://localhost:9377/tabs/<tabId>/snapshot?userId=bot"
+# JavaScript evaluation
+node scripts/camofox/camofox.mjs evaluate "https://example.com" "document.title"
 
-# 执行JavaScript
-curl -s -X POST "http://localhost:9377/tabs/<tabId>/evaluate" \
-  -H 'Content-Type: application/json' \
-  -H "Authorization: Bearer $CAMOFOX_API_KEY" \
-  -d '{"userId":"bot","expression":"document.title"}'
+# Accessibility snapshot
+node scripts/camofox/camofox.mjs snapshot "https://example.com"
 ```
 
 ### 第三阶段 — 使用CloakBrowser浏览（当Camofox不够时）
@@ -135,7 +151,12 @@ curl -s -X POST "http://localhost:9377/tabs/<tabId>/evaluate" \
 ```bash
 node scripts/cloak/cloak-fetch.mjs "https://protected-site.com"
 node scripts/cloak/cloak-fetch.mjs "https://protected-site.com" --proxy socks5://... --geoip
+
+# Markdown output (requires: pip install markitdown)
+node scripts/cloak/cloak-fetch.mjs "https://example.com" --format markdown
 ```
+
+> **版本说明：** browser-search 固定使用 CloakBrowser `^0.6.3` 和 Playwright Core `1.64.1`。CloakBrowser 0.6 需要 Node.js 20.19+ 或 22.12+。本 skill 使用 CloakBrowser 的免费二进制文件（Chromium 146; macOS 上为 145），无需许可证密钥；封装层的更新（Linux arm64 支持、更安全的二进制下载、每个持久化配置文件的稳定指纹、更可靠的拟人化操作）同样适用。免费密钥（通过 `cloakbrowser login` 使用 GitHub 登录）可解锁最新的二进制文件，但仅限一个并发会话；本 skill 既不使用也不要求它。
 
 ## 为什么同时使用Camofox和CloakBrowser？
 
@@ -177,6 +198,21 @@ Camofox处理快速路径。CloakBrowser处理边缘情况。两者结合覆盖�
 npx skills add Johell1NS/browser-search
 ```
 
+> **Required after `npx skills add`:** CloakBrowser is an npm dependency (`cloakbrowser` + `playwright-core`). The `skills` installer does **not** run `npm install` automatically. You must run it manually inside the skill directory:
+>
+> ```bash
+> # Find your skill directory (OpenCode example):
+> #   ~/.config/opencode/skills/browser-search
+> #   or .agents/skills/browser-search  (project-local)
+> cd ~/.config/opencode/skills/browser-search
+> npm install
+> node -e "import('cloakbrowser').then(c=>c.ensureBinary())"
+> # Verify:
+> bash scripts/check.sh
+> ```
+>
+> Without this, SearXNG and Camofox (Podman) work, but `smart-extract` -> CloakBrowser (`--fallback` / `full-auto`) will fail with `ERR_MODULE_NOT_FOUND: Cannot find package 'cloakbrowser'`.
+
 适用于70多种AI代理，包括OpenCode、Claude Code、Cursor、GitHub Copilot等。
 
 ### 步骤 2 — 设置基础设施
@@ -185,6 +221,7 @@ npx skills add Johell1NS/browser-search
 git clone https://github.com/Johell1NS/browser-search
 cd browser-search
 npm install
+node -e "import('cloakbrowser').then(c=>c.ensureBinary())"
 ```
 
 CloakBrowser 通过 npm 安装。SearXNG 和 Camofox 需要独立的 Podman 容器 — 在使用技能前请确保它们正在运行。
@@ -199,7 +236,25 @@ browser-search 不提供特定平台的 podman-compose 文件或安装脚本。�
 |---|---|---|
 | SearXNG | Podman, `:8080` | [docs.searxng.org](https://docs.searxng.org/admin/installation.html) |
 | Camofox | Podman, `:9377` | [github.com/jo-inc/camofox-browser](https://github.com/jo-inc/camofox-browser) |
-| CloakBrowser | npm（已包含） | `scripts/cloak/cloak-fetch.mjs` |
+| CloakBrowser | npm (requires `npm install` in skill dir + `ensureBinary`) | `scripts/cloak/cloak-fetch.mjs` |
+
+**SearXNG 配置（必需）**
+
+SearXNG 默认安装会**关闭** JSON 输出，而该技能需要它：否则脚本会以 `HTTP 403` 失败。请在 SearXNG 的 `settings.yml`（官方 Podman 部署中的 `core-config` 文件夹）中使用：
+
+```yaml
+use_default_settings: true
+server:
+  secret_key: "<random>"   # or set SEARXNG_SECRET
+  limiter: false           # local instance: the limiter would block the script's JSON requests
+search:
+  formats: [html, json]
+```
+
+- `use_default_settings: true` 会让引擎和默认值在每次更新时与上游保持一致。如需额外启用引擎，请添加类似 `engines:` → `- name: bing` 并设置 `disabled: false` 的条目。
+- 保持仅本地访问：将 SearXNG 绑定到 `127.0.0.1`（在 `.env` 中设置 `SEARXNG_HOST=127.0.0.1`）。
+- 该技能**不需要** Valkey/Redis（SearXNG 仅将其用于限流器，而限流器保持关闭）。
+- 如果 SearXNG 不在 `http://127.0.0.1:8080`，请设置 `SEARXNG_URL`。
 
 **供AI代理参考——阅读以下文件：**
 
@@ -207,18 +262,22 @@ browser-search 不提供特定平台的 podman-compose 文件或安装脚本。�
 |---|---|
 | `SKILL.md` | 完整技能：命令、升级、故障排除 |
 | `scripts/cloak/cloak-fetch.mjs` | CloakBrowser CLI用法及所有选项 |
-| `scripts/setup-dependencies.sh` | 系统依赖 |
-| `scripts/check-browser-search.sh` | 安装后验证 |
+| `scripts/setup.sh` | 系统依赖 |
+| `scripts/check.sh` | 安装后验证 (任一组件不可用时以退出码 1 结束) |
 | `podman/setup.md` | Podman设置技巧 |
 
-**注意：** `SKILL.md`是使用**OpenCode**语法（`exec`， `curl`）编写的。如果你的代理使用不同的格式（Claude Code、Cursor等），请阅读它并在使用该技能前将命令转换为你的代理语法。
+**注意：** `SKILL.md`是使用**OpenCode**语法（`exec`， `node scripts`）编写的。如果你的代理使用不同的格式（Claude Code、Cursor等），请阅读它并在使用该技能前将命令转换为你的代理语法。
 
 ## 环境变量
 
 | 变量 | 适用于 | 默认值 |
 |---|---|---|
+| `SEARXNG_URL` | 运行在其他主机或端口上的SearXNG（基础URL或`.../search`） | `http://127.0.0.1:8080` |
 | `CAMOFOX_API_KEY` | Camofox中的评估、会话、清理 | — |
 | `CAMOFOX_ADMIN_KEY` | Camofox停止端点 | — |
+| `CAMOFOX_ACCESS_KEY` | 使用`CAMOFOX_ACCESS_KEY`启动的Camofox（保护除`/health`外的所有路由） | — |
+| `CAMOFOX_URL` | 运行在其他主机或端口上的Camofox | `http://localhost:9377` |
+| `CAMOFOX_CONTAINER` | 恢复时重启的容器 (仅限本地Camofox) | `camofox-browser` |
 
 ## 此技能不做什么
 
@@ -243,7 +302,7 @@ browser-search 包含多层安全加固：
 
 - **API 密钥。** 使用环境变量（`$CAMOFOX_API_KEY`）或 Podman 的 `--env-file`。切勿在命令行中粘贴密钥 — 它们会出现在 `ps aux` 和 shell 历史记录中。
 - **Podman 绑定。** 端口映射时始终使用 `127.0.0.1:` 前缀（`-p 127.0.0.1:9377:9377`）。切勿暴露在 `0.0.0.0`。
-- **URL 编码。** 使用 curl 时使用 `--data-urlencode` — 切勿将原始输入插入 URL。
+- **URL编码。** 确定性脚本在内部处理编码。无需手动转义。
 - **版本锁定。** 依赖项使用精确版本（无 `^` 范围）和 `package-lock.json` 以实现可重现的构建。
 
 ### 审计

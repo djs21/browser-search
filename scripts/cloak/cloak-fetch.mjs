@@ -3,28 +3,71 @@
 // Adapted from opencode-cloak-fetch (MIT) by PartMent
 //
 // v2.1.0 — Added per-origin persistent sessions and WebRTC IP spoofing.
+// v2.2.0 — Several URLs in one browser, bounded networkidle wait, readability format.
 
-import { launch, launchPersistentContext } from 'cloakbrowser';
 import { detectChallenge, extractState, waitForChallenge } from './challenges.mjs';
 import { validateUrlWithDns } from './lib/url-validation.mjs';
 import { RateLimiter } from './lib/rate-limiter.mjs';
 import { acquireSession } from './lib/session.mjs';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import { readFileSync } from 'node:fs';
 
-const VERSION = '2.1.0';
+const SKILL_DIR_CLOAK = (() => {
+  try {
+    const pkgPath = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'package.json');
+    const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
+    if (pkg.name === 'browser-search') return join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+  } catch {}
+  return dirname(fileURLToPath(import.meta.url));
+})();
+
+let _cloakMod = null;
+async function getCloak() {
+  if (_cloakMod) return _cloakMod;
+  try {
+    _cloakMod = await import('cloakbrowser');
+    return _cloakMod;
+  } catch (e) {
+    const msg = e?.message || String(e);
+    if (msg.includes('Cannot find package') && msg.includes('cloakbrowser') || e.code === 'ERR_MODULE_NOT_FOUND') {
+      const hint = `cloakbrowser not installed — run 'npm install' in skill dir (${SKILL_DIR_CLOAK}) then 'node -e "import(\\'cloakbrowser\\').then(c=>c.ensureBinary())"' and verify with 'bash scripts/check.sh'`;
+      // Emit structured JSON for smart-extract to parse
+      process.stderr.write(JSON.stringify({ error: hint, code: 'CLOAK_NOT_INSTALLED', details: msg }) + '\n');
+      process.exit(1);
+    }
+    throw e;
+  }
+}
+
+const VERSION = '2.2.0';
 
 function help() {
   process.stderr.write(`
-Usage: node cloak-fetch.mjs <url> [options]
+Usage: node cloak-fetch.mjs <url> [url2 ...] [options]
+
+  One URL  → one JSON object on stdout (as before).
+  Several  → {"results":[...]}: one browser, a fresh context per URL (cookies and
+             storage are not shared), --concurrency pages at a time.
+             Not available with --session / --persistent.
 
 Content:
-  --format <fmt>        Output format: text (default), html
+  --format <fmt>        text (default), readability (main article, Mozilla
+                        Readability; falls back to text), markdown (needs
+                        markitdown on PATH; falls back to text), html
   --max-chars <n>       Truncate output to n chars (default: 100000)
+  --expr "<js>"         Evaluate a JS expression on the loaded page and return its
+                        result as content (DOM element → its text, object → JSON;
+                        null/empty → content "" with exprEmpty: true). Overrides --format
 
 Interaction:
   --scroll              Scroll progressively to load lazy content
-  --wait <ms>           Extra wait after page load (default: 1000)
+  --wait <ms>           Max extra wait for the content to settle (default: 1000).
+                        Ends earlier as soon as the page text stops changing
   --timeout <ms>        Navigation timeout (default: 30000)
   --retry <n>           Retry on failure
+  --concurrency <n>     Pages loaded at once with several URLs (default: 2)
 
 Stealth:
   --seed <num>          Fixed fingerprint seed
@@ -67,6 +110,16 @@ function withTimeout(promise, ms, label) {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
+// Flags followed by a value: their value must never be taken for a URL.
+const STR_OPTS = {
+  '--proxy': 'proxy', '--seed': 'seed', '--platform': 'platform',
+  '--brand': 'brand', '--tz': 'timezone', '--locale': 'locale',
+  '--preset': 'preset', '--persistent': 'persistent',
+};
+const NUM_OPTS = { '--timeout': 'timeout', '--retry': 'retry', '--wait': 'wait', '--max-chars': 'maxChars', '--concurrency': 'concurrency' };
+const VALUE_FLAGS = new Set([...Object.keys(STR_OPTS), ...Object.keys(NUM_OPTS), '--format', '--expr']);
+const FORMATS = ['text', 'readability', 'markdown', 'html'];
+
 function parseArgs() {
   const args = process.argv.slice(2);
   if (args.includes('--help')) { help(); process.exit(0); }
@@ -76,13 +129,14 @@ function parseArgs() {
   const has = f => args.includes(f);
 
   const opts = {
-    url: null,
+    urls: [],
     format: 'text',
     maxChars: 100000,
     scroll: has('--scroll'),
     wait: 1000,
     timeout: 30000,
     retry: 0,
+    concurrency: 2,
     humanize: !has('--no-humanize'),
     preset: 'default',
     proxy: null,
@@ -101,31 +155,37 @@ function parseArgs() {
     unsafe: has('--unsafe'),
   };
 
-  const strOpts = {
-    '--proxy': 'proxy', '--seed': 'seed', '--platform': 'platform',
-    '--brand': 'brand', '--tz': 'timezone', '--locale': 'locale',
-    '--preset': 'preset', '--persistent': 'persistent',
-  };
-  for (const [flag, key] of Object.entries(strOpts)) {
+  for (const [flag, key] of Object.entries(STR_OPTS)) {
     const i = idx(flag);
     if (i >= 0) opts[key] = args[i + 1];
   }
-
-  const numOpts = { '--timeout': 'timeout', '--retry': 'retry', '--wait': 'wait', '--max-chars': 'maxChars' };
-  for (const [flag, key] of Object.entries(numOpts)) {
+  for (const [flag, key] of Object.entries(NUM_OPTS)) {
     const i = idx(flag);
-    if (i >= 0) opts[key] = parseInt(args[i + 1], 10) || opts[key];
+    if (i >= 0) {
+      const v = parseInt(args[i + 1], 10);
+      if (Number.isFinite(v) && v >= 0) opts[key] = v;
+    }
   }
-
+  const ei = idx('--expr');
+  opts.expr = ei >= 0 ? args[ei + 1] : null;
   const fi = idx('--format');
   if (fi >= 0) {
     const v = args[fi + 1];
-    if (['text', 'markdown', 'html'].includes(v)) opts.format = v;
+    if (FORMATS.includes(v)) opts.format = v;
   }
 
-  opts.url = args.find(a => a.startsWith('http://') || a.startsWith('https://') || (a && !a.startsWith('--')));
-  if (!opts.url) { process.stderr.write(JSON.stringify({ error: 'Please specify a URL' }) + '\n'); help(); process.exit(1); }
-
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (VALUE_FLAGS.has(a)) { i++; continue; }
+    if (a.startsWith('--')) continue;
+    opts.urls.push(a);
+  }
+  opts.concurrency = Math.max(1, opts.concurrency);
+  if (!opts.urls.length) { process.stderr.write(JSON.stringify({ error: 'Please specify a URL' }) + '\n'); help(); process.exit(1); }
+  if (opts.urls.length > 1 && (opts.persistent || opts.useSession)) {
+    process.stderr.write(JSON.stringify({ error: '--session and --persistent accept a single URL' }) + '\n');
+    process.exit(1);
+  }
   return opts;
 }
 
@@ -134,7 +194,7 @@ function truncate(text, maxChars) {
   return text.slice(0, maxChars) + '\n\n[truncated]';
 }
 
-async function fetchPage(opts) {
+function launchOptions(opts) {
   const launchOpts = {
     headless: true,
     ...(opts.humanize && { humanize: true, ...(opts.preset !== 'default' && { humanPreset: opts.preset }) }),
@@ -143,67 +203,112 @@ async function fetchPage(opts) {
     ...(opts.timezone && { timezone: opts.timezone }),
     ...(opts.locale && { locale: opts.locale }),
   };
-
   const extraArgs = [];
   if (opts.seed) extraArgs.push(`--fingerprint=${opts.seed}`);
   if (opts.platform) extraArgs.push(`--fingerprint-platform=${opts.platform}`);
   if (opts.brand) extraArgs.push(`--fingerprint-brand=${opts.brand}`);
   if (opts.webrtcAuto) extraArgs.push(`--fingerprint-webrtc-ip=auto`);
   if (extraArgs.length > 0) launchOpts.args = extraArgs;
+  return launchOpts;
+}
 
-  if (!opts.unsafe) {
-    const urlCheck = await validateUrlWithDns(opts.url);
-    if (!urlCheck.valid) {
-      throw new Error(`URL blocked: ${urlCheck.reason}`);
-    }
+// Waits up to maxMs for the page text to stop changing (two equal readings in a row).
+// A static page is done after ~0.5s; a page still rendering gets the whole budget.
+async function waitForSettle(page, maxMs) {
+  if (!(maxMs > 0)) return;
+  const deadline = Date.now() + maxMs;
+  let prev = -1;
+  while (Date.now() < deadline) {
+    const len = await page.evaluate(() => (document.body ? document.body.innerText.length : 0)).catch(() => -2);
+    if (len > 0 && len === prev) return;
+    prev = len;
+    await sleep(Math.min(250, Math.max(0, deadline - Date.now())));
   }
+}
 
-  let session = null;
-  let browser = null;
-  let context = null;
-  let page = null;
-
-  const start = Date.now();
-
-  try {
-    if (opts.persistent) {
-      context = await launchPersistentContext({ userDataDir: opts.persistent, ...launchOpts });
-      const pages = context.pages();
-      page = pages[0] || await context.newPage();
-    } else if (opts.useSession) {
-      session = await acquireSession(opts.url);
-      process.stderr.write(JSON.stringify({
-        session: 'acquired',
-        origin: session.origin,
-        userDataDir: session.userDataDir,
-      }) + '\n');
-      context = await launchPersistentContext({ userDataDir: session.userDataDir, ...launchOpts });
-      const pages = context.pages();
-      page = pages[0] || await context.newPage();
-    } else {
-      browser = await launch(launchOpts);
-      context = await browser.newContext();
-      page = await context.newPage();
-    }
-
-    let navResponse;
+// Markdown through markitdown (Python). The HTML goes on stdin: execFile has no "input" option,
+// so it used to wait for stdin until its timeout. Missing markitdown → null (caller falls back).
+function runMarkitdown(html, timeoutMs = 45000) {
+  return new Promise((resolve) => {
+    let out = '';
+    let done = false;
+    const finish = (v) => { if (!done) { done = true; clearTimeout(timer); resolve(v); } };
+    let child;
     try {
-      navResponse = await withTimeout(
-        page.goto(opts.url, { waitUntil: 'networkidle', timeout: opts.timeout }),
-        opts.timeout,
-        'navigation'
-      );
-    } catch {
-      navResponse = await withTimeout(
-        page.goto(opts.url, { waitUntil: 'domcontentloaded', timeout: opts.timeout }),
-        opts.timeout,
-        'navigation'
-      );
-    }
+      child = spawn('markitdown', ['-x', 'html'], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
+    } catch { return resolve(null); }
+    const timer = setTimeout(() => { try { child.kill(); } catch {} finish(null); }, timeoutMs);
+    child.on('error', () => finish(null));
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', (d) => { out += d; });
+    child.on('close', (code) => finish(code === 0 && out.trim() ? out : null));
+    child.stdin.on('error', () => {});
+    child.stdin.end(html);
+  });
+}
 
-    const challenge = await waitForChallenge(page, 20000);
+let _readabilityJs = null;
+function readabilityJs() {
+  if (_readabilityJs === null) {
+    try {
+      _readabilityJs = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'camofox', 'Readability.js'), 'utf8');
+    } catch { _readabilityJs = ''; }
+  }
+  return _readabilityJs;
+}
 
-    if (opts.wait > 0) await sleep(opts.wait);
+// Same extraction as Camofox (Mozilla Readability), so both tools return comparable text.
+async function extractReadability(page) {
+  const js = readabilityJs();
+  if (!js) return null;
+  const expr =
+    "try { if (window.trustedTypes && !trustedTypes.defaultPolicy) trustedTypes.createPolicy('default', { createHTML: (s) => s }); } catch (e) {}\n" +
+    js +
+    ';(() => { const a = new Readability(document.cloneNode(true)).parse(); return a && a.textContent ? { title: a.title || null, text: a.textContent.replace(/\\n{3,}/g, "\\n\\n").trim() } : null; })()';
+  try { return await page.evaluate(expr); } catch { return null; }
+}
+
+// --expr: same conversion as Camofox evaluate in smart-extract (element → text, object → JSON).
+// The expression is wrapped to convert DOM nodes in the page; if the wrap is not valid JS
+// (e.g. the expression has statements), it is evaluated as given.
+async function evalExpr(page, expr) {
+  const wrapped = `(() => { const __v = (${expr}\n); if (__v && typeof __v === 'object' && __v.nodeType === 1) return (__v.innerText || __v.textContent || '').trim(); if (__v && typeof __v === 'object' && typeof __v.length === 'number' && __v[0] && __v[0].nodeType === 1) return Array.from(__v, (n) => (n.innerText || n.textContent || '').trim()); return __v; })()`;
+  let v;
+  try { v = await page.evaluate(wrapped); } catch (e) {
+    if (!/SyntaxError/i.test(String(e?.message))) throw e;
+    v = await page.evaluate(expr);
+  }
+  if (v === undefined || v === null) return '';
+  if (typeof v === 'string') return v;
+  if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+  try { return JSON.stringify(v); } catch { return String(v); }
+}
+
+async function pageText(page) {
+  return page.evaluate(() => document.body?.innerText || '').catch(() => '');
+}
+
+// Loads one URL in an existing context and returns the result object.
+async function fetchInContext(context, url, opts, existingPage = null) {
+  if (!opts.unsafe) {
+    const urlCheck = await validateUrlWithDns(url);
+    if (!urlCheck.valid) throw new Error(`URL blocked: ${urlCheck.reason}`);
+  }
+  const start = Date.now();
+  const page = existingPage || await context.newPage();
+  try {
+    // domcontentloaded, then networkidle for at most 5s: many sites (analytics, websockets) never
+    // reach networkidle, and waiting for it on goto() used to cost the whole timeout plus a reload.
+    const navResponse = await withTimeout(
+      page.goto(url, { waitUntil: 'domcontentloaded', timeout: opts.timeout }),
+      opts.timeout + 2000,
+      'navigation'
+    );
+    await page.waitForLoadState('networkidle', { timeout: Math.min(5000, opts.timeout) }).catch(() => {});
+
+    const challenge = await waitForChallenge(page, 20000, navResponse);
+
+    await waitForSettle(page, opts.wait);
 
     if (opts.scroll) {
       let prev = 0;
@@ -220,63 +325,170 @@ async function fetchPage(opts) {
     const title = await page.title().catch(() => '');
 
     let content;
-    if (opts.format === 'html') {
+    let format = opts.format;
+    let exprError = null;
+    if (opts.expr) {
+      format = 'expr';
+      try { content = await evalExpr(page, opts.expr); } catch (e) { content = ''; exprError = String(e?.message || e).split('\n')[0]; }
+    } else if (format === 'html') {
       content = await page.content();
+    } else if (format === 'markdown') {
+      content = await runMarkitdown(await page.content());
+      if (content === null) { content = await pageText(page); format = 'text'; }
+    } else if (format === 'readability') {
+      const art = await extractReadability(page);
+      const text = await pageText(page);
+      // Readability that kept less than a quarter of a short page usually picked the wrong block.
+      if (art?.text && (art.text.length >= 1000 || art.text.length * 4 >= text.length)) {
+        content = art.text;
+      } else {
+        content = text;
+        format = 'text';
+      }
     } else {
-      content = await page.evaluate(() => document.body?.innerText || '').catch(() => '');
+      content = await pageText(page);
     }
 
-    const result = {
+    return {
       url: finalUrl,
       title,
       content: truncate(content, opts.maxChars),
-      format: opts.format,
+      format,
+      httpStatus: navResponse?.status?.() ?? null,
       chars: (content || '').length,
       challenge: challenge.detected ? { strategy: challenge.strategy } : null,
       challengeResolved: challenge.resolved,
+      ...(opts.expr && !String(content || '').trim() ? { exprEmpty: true } : {}),
+      ...(exprError ? { exprError } : {}),
       retries: 0,
       elapsedMs: Date.now() - start,
-      ...(session ? { sessionOrigin: session.origin } : {}),
     };
+  } finally {
+    if (!existingPage) await page.close().catch(() => {});
+  }
+}
 
+// Single URL with --session / --persistent: profile on disk, as before.
+async function fetchWithProfile(url, opts) {
+  const { launchPersistentContext } = await getCloak();
+  const launchOpts = launchOptions(opts);
+  if (!opts.unsafe) {
+    const urlCheck = await validateUrlWithDns(url);
+    if (!urlCheck.valid) throw new Error(`URL blocked: ${urlCheck.reason}`);
+  }
+  let session = null;
+  let context = null;
+  try {
+    let userDataDir = opts.persistent;
+    if (!userDataDir) {
+      session = await acquireSession(url);
+      process.stderr.write(JSON.stringify({ session: 'acquired', origin: session.origin, userDataDir: session.userDataDir }) + '\n');
+      userDataDir = session.userDataDir;
+    }
+    context = await launchPersistentContext({ userDataDir, ...launchOpts });
+    const page = context.pages()[0] || await context.newPage();
+    const result = await fetchInContext(context, url, opts, page);
+    if (session) result.sessionOrigin = session.origin;
     return result;
   } finally {
-    if (page && !opts.persistent && !session) await page.close().catch(() => {});
     if (context) await context.close().catch(() => {});
-    if (browser) await browser.close().catch(() => {});
     if (session) await session.release().catch(() => {
       process.stderr.write(JSON.stringify({ warning: 'Failed to release session lock' }) + '\n');
     });
   }
 }
 
-async function main() {
-  const opts = parseArgs();
+// One URL with retries, in a fresh context of the shared browser.
+async function fetchWithRetry(getBrowser, url, opts, limiter) {
   const maxRetries = Math.max(0, opts.retry || 0);
-
-  if (!opts.noRateLimit) {
-    const limiter = new RateLimiter();
-    await limiter.acquire();
-  }
-
+  let lastErr;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     if (attempt > 0) {
-      process.stderr.write(JSON.stringify({ retry: attempt, max: maxRetries }) + '\n');
+      process.stderr.write(JSON.stringify({ retry: attempt, max: maxRetries, url }) + '\n');
       await sleep(2000 * attempt);
     }
+    if (limiter) await limiter.acquire();
+    let context = null;
     try {
-      const result = await fetchPage(opts);
+      let result;
+      if (opts.persistent || opts.useSession) {
+        result = await fetchWithProfile(url, opts);
+      } else {
+        const browser = await getBrowser();
+        context = await browser.newContext();
+        result = await fetchInContext(context, url, opts);
+      }
       result.retries = attempt;
+      return result;
+    } catch (err) {
+      if (err?.name === 'CloakBrowserLicenseError') throw err;
+      lastErr = err;
+    } finally {
+      if (context) await context.close().catch(() => {});
+    }
+  }
+  throw lastErr;
+}
+
+async function main() {
+  const opts = parseArgs();
+  const limiter = opts.noRateLimit ? null : new RateLimiter();
+
+  let browserPromise = null;
+  const getBrowser = async () => {
+    if (!browserPromise) {
+      const { launch } = await getCloak();
+      browserPromise = launch(launchOptions(opts));
+    }
+    return browserPromise;
+  };
+  const closeBrowser = async () => {
+    if (browserPromise) await (await browserPromise.catch(() => null))?.close().catch(() => {});
+  };
+  const onSignal = async () => { await closeBrowser(); process.exit(130); };
+  process.on('SIGTERM', onSignal);
+  process.on('SIGINT', onSignal);
+
+  const errorObj = (err) => {
+    const o = { error: err?.message || String(err) };
+    if (opts.verbose) o.stack = err?.stack;
+    return o;
+  };
+
+  if (opts.urls.length === 1) {
+    try {
+      const result = await fetchWithRetry(getBrowser, opts.urls[0], opts, limiter);
       process.stdout.write(JSON.stringify(result) + '\n');
+      await closeBrowser();
       process.exit(0);
     } catch (err) {
-      if (attempt < maxRetries) continue;
-      const errObj = { error: err.message };
-      if (opts.verbose) errObj.stack = err.stack;
-      process.stderr.write(JSON.stringify(errObj) + '\n');
+      await closeBrowser();
+      if (err?.name === 'CloakBrowserLicenseError') {
+        process.stderr.write(JSON.stringify({ error: err.message, license: true }) + '\n');
+        process.exit(2);
+      }
+      process.stderr.write(JSON.stringify(errorObj(err)) + '\n');
       process.exit(1);
     }
   }
+
+  const results = new Array(opts.urls.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < opts.urls.length) {
+      const i = next++;
+      const url = opts.urls[i];
+      try {
+        results[i] = await fetchWithRetry(getBrowser, url, opts, limiter);
+      } catch (err) {
+        results[i] = { url, ...errorObj(err) };
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(opts.concurrency, opts.urls.length) }, worker));
+  await closeBrowser();
+  process.stdout.write(JSON.stringify({ results }) + '\n');
+  process.exit(results.some(r => !r.error) ? 0 : 1);
 }
 
 main();

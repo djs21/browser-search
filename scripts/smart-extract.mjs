@@ -1,0 +1,503 @@
+#!/usr/bin/env node
+
+import { execFile } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
+const activeChildren = new Set();
+
+// The skill root is the parent of scripts/ (or BROWSER_SEARCH_HOME): no machine-specific paths.
+const skillDir = process.env.BROWSER_SEARCH_HOME || dirname(SCRIPT_DIR);
+const SCRIPTS = join(skillDir, 'scripts');
+const CAMOFOX = join(SCRIPTS, 'camofox', 'camofox.mjs');
+const CLOAK = join(SCRIPTS, 'cloak', 'cloak-fetch.mjs');
+
+let VERSION = '0.0.0';
+try {
+  VERSION = JSON.parse(readFileSync(join(skillDir, 'package.json'), 'utf-8')).version || VERSION;
+} catch {}
+
+function help() {
+  process.stderr.write(`smart-extract v${VERSION} — content extraction, Camofox first, CloakBrowser when needed
+
+USAGE:
+  smart-extract.mjs <url1> [url2 ...] [--expr "<js>"] [options]
+  smart-extract.mjs --fallback <url1> [url2 ...] [options]     (CloakBrowser only)
+
+OPTIONS:
+  --expr "<js>"         Evaluate a JS expression on each page instead of reading it.
+                        DOM element → its text; object → JSON; string/number → as is.
+  --min-chars <n>       Minimum characters for a valid page (default: 300, not with --expr).
+  --max-chars <n>       Cut each content to n characters (default: 0 = no limit).
+  --concurrency <n>     Camofox URLs processed at once (default: 1). Experimental: several
+                        tabs loading together can crash Camofox on low-end hardware.
+                        CloakBrowser always loads up to 2 pages at once.
+  --no-escalate         Do not retry failed URLs with CloakBrowser.
+  --wait <ms>           Max extra wait for JS rendering in CloakBrowser (default: 2000).
+  --timeout <ms>        Per-URL timeout budget (default: 60000).
+  --verbose             Diagnostic logs on stderr.
+
+BEHAVIOR:
+  - Every URL goes through Camofox (readability → snapshot → rendered text, one page load).
+  - Every URL that fails is retried automatically with CloakBrowser, all in one browser.
+    With --expr only URLs that look blocked (HTTP >= 400, error page, page not loaded)
+    are retried, and CloakBrowser evaluates the same expression: an empty expression on
+    a loaded page is a selector problem.
+  - Camofox is checked before the first URL (a test tab must open). If it does not
+    respond, or a URL times out and the check then fails, the remaining URLs go straight
+    to CloakBrowser ("warnings" in the output says so).
+  - Output: JSON, one entry per URL in "results", in the order given.
+`);
+  process.exit(2);
+}
+
+let VERBOSE = false;
+function log(msg) {
+  if (VERBOSE) process.stderr.write(`[smart-extract] ${msg}\n`);
+}
+
+function run(cmd, args, opts = {}) {
+  const timeout = opts.timeout || 30000;
+  const env = { ...process.env, ...(opts.env || {}) };
+  // camofox.mjs stops by itself (closing its tabs) before the kill would hit it: deadline, then up to
+  // 6s for a tab still being created (to close it, not leave it open) and 3s to close the tabs.
+  if (cmd === CAMOFOX) {
+    const margin = timeout >= 20000 ? 10000 : 3000;
+    env.CAMOFOX_DEADLINE_MS = String(Math.max(timeout - margin, 2000));
+    env.CAMOFOX_DEADLINE_GRACE_MS = String(margin === 10000 ? 6000 : 0);
+  }
+  const start = Date.now();
+  return new Promise((resolve) => {
+    const child = execFile(process.execPath, [cmd, ...args], {
+      maxBuffer: 50 * 1024 * 1024,
+      timeout,
+      env,
+      windowsHide: true,
+    }, (err, stdout, stderr) => {
+      activeChildren.delete(child);
+      const res = { exitCode: err ? (err.code || 1) : 0, elapsedMs: Date.now() - start, data: null, failed: false, reason: null };
+      if (err && err.killed) res.killed = true;
+      if (stdout) {
+        try { res.data = JSON.parse(stdout); } catch { res.parseError = stdout.trim().slice(0, 500); }
+      }
+      res.stderr = (stderr || '').trim().slice(-1000) || null;
+      if (VERBOSE && stderr) process.stderr.write(stderr);
+      if (!res.data || res.data.error || res.data.ok === false) {
+        res.failed = true;
+        res.reason = res.data?.error || res.parseError || (res.killed ? `timeout after ${timeout} ms` : `exit ${res.exitCode}`);
+      }
+      resolve(res);
+    });
+    activeChildren.add(child);
+    child.on('error', (e) => {
+      activeChildren.delete(child);
+      resolve({ exitCode: -1, elapsedMs: Date.now() - start, data: null, failed: true, reason: e.message, stderr: e.message });
+    });
+  });
+}
+
+function isEmptyResult(v) {
+  if (v == null) return true;
+  if (typeof v === 'string' && v.trim() === '') return true;
+  if (Array.isArray(v) && v.length === 0) return true;
+  if (typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === 0) return true;
+  return false;
+}
+
+function smartStringify(v) {
+  if (v == null) return null;
+  if (typeof v === 'string') return v;
+  if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+  if (typeof v === 'object') {
+    if (v.nodeType === 1) return v.textContent?.trim() || v.innerText?.trim() || '';
+    try { return JSON.stringify(v); } catch { return String(v); }
+  }
+  return String(v);
+}
+
+function isSuspiciouslyShort(content) {
+  if (!content) return true;
+  const t = content.trim();
+  return t.length < 3 || ['{}', '[]', 'null', 'undefined'].includes(t);
+}
+
+// Phrases of block/error pages. Only checked on short contents (< 500 chars).
+const ERROR_PATTERNS = [
+  'access denied', 'accesso negato',
+  '403 forbidden', 'errore 403', 'error 403',
+  'you don\'t have permission', 'non hai i permessi',
+  'reference #',
+  'too many requests', 'troppe richieste',
+  'please enable javascript', 'attiva javascript',
+  'sorry, you have been blocked', 'you have been blocked',
+  'verify you are human', 'checking your browser',
+];
+
+// Anti-bot interstitials (Cloudflare, DataDome, PerimeterX...): longer than plain error pages,
+// so they are checked up to 3000 chars.
+const CHALLENGE_PATTERNS = [
+  'performing security verification', 'verifies you are not a bot', 'verify you are not a bot',
+  'checking if the site connection is secure', 'just a moment...', 'enable javascript and cookies to continue',
+  'attention required! | cloudflare', 'please complete the security check',
+  'press & hold', 'are you a robot', 'captcha-delivery.com', 'ddos protection by',
+  // Reddit: bot wall and cookie wall shown instead of the content
+  'but not for bots', 'let us know your cookie preferences', 'comunicaci le tue preferenze sui cookie',
+];
+
+function isErrorPage(text) {
+  if (!text || typeof text !== 'string') return false;
+  const lower = text.trim().toLowerCase();
+  if (lower.length < 3000 && CHALLENGE_PATTERNS.some((p) => lower.includes(p))) return true;
+  if (lower.length >= 500) return false;
+  return ERROR_PATTERNS.some((p) => lower.includes(p));
+}
+
+function isPoorContent(text, minChars) {
+  if (isEmptyResult(text)) return 'empty result';
+  if (isErrorPage(text)) return `error or challenge page detected (${text.trim().length} chars)`;
+  if (typeof text === 'string' && text.trim().length < minChars) return `content too short (${text.trim().length} < ${minChars} chars)`;
+  return null;
+}
+
+function toInt(args, flag, def) {
+  const i = args.indexOf(flag);
+  if (i >= 0 && i + 1 < args.length) {
+    const v = parseInt(args[i + 1], 10);
+    if (Number.isFinite(v) && v >= 0) return v;
+  }
+  return def;
+}
+
+const VALUE_FLAGS = new Set(['--expr', '--min-chars', '--max-chars', '--concurrency', '--wait', '--timeout']);
+
+function parseArgs() {
+  const all = process.argv.slice(2);
+  if (all.includes('--help') || all.length === 0) help();
+
+  const exprIdx = all.indexOf('--expr');
+  const urls = [];
+  for (let i = 0; i < all.length; i++) {
+    if (VALUE_FLAGS.has(all[i])) { i++; continue; }
+    if (/^https?:/i.test(all[i])) urls.push(all[i]);
+  }
+  if (!urls.length) { process.stderr.write('[smart-extract] at least one http(s) URL is required\n'); help(); }
+
+  return {
+    urls,
+    expr: exprIdx >= 0 && exprIdx + 1 < all.length ? all[exprIdx + 1] : null,
+    fallback: all.includes('--fallback'),
+    escalate: !all.includes('--no-escalate'),
+    minChars: toInt(all, '--min-chars', 300),
+    maxChars: toInt(all, '--max-chars', 0),
+    concurrency: Math.max(1, toInt(all, '--concurrency', 1)),
+    wait: toInt(all, '--wait', 2000),
+    timeout: Math.max(10000, toInt(all, '--timeout', 60000)),
+    verbose: all.includes('--verbose'),
+  };
+}
+
+// ── Camofox ──────────────────────────────────────────────────────────────────
+
+const CHILD_ENV = { CAMOFOX_SKIP_PREPARE: '1' };
+
+function httpStatusOf(data) {
+  const v = data?.httpStatus ?? data?.results?.[0]?.httpStatus;
+  return typeof v === 'number' ? v : null;
+}
+
+function snapshotText(s) {
+  if (!s) return null;
+  return typeof s === 'string' ? s : (s.text || s.snapshot || JSON.stringify(s));
+}
+
+// Camofox stuck and the restart in camofox.mjs did not help: the remaining URLs skip Camofox.
+let camofoxStuck = false;
+let camofoxProbed = false;
+const warnings = [];
+
+function markCamofoxStuck(why) {
+  if (camofoxStuck) return;
+  camofoxStuck = true;
+  warnings.push(`Camofox not responding (${why}): the remaining URLs were read with CloakBrowser only. Run 'camofox.mjs prepare' before the next call; if it keeps failing, restart the Camofox container.`);
+  log(`Camofox stuck (${why}): skipping Camofox for the remaining URLs`);
+}
+
+function isTimeoutStep(s) {
+  return /timeout|timed out/i.test(s.reason || '');
+}
+
+function finish(url, steps, start, ctx, fields) {
+  const r = { url, ...fields, steps, elapsedMs: Date.now() - start };
+  if (ctx.httpStatus !== null) {
+    r.httpStatus = ctx.httpStatus;
+    if (ctx.httpStatus >= 400) r.warning = `HTTP ${ctx.httpStatus}: the content may be an error page or a challenge`;
+  }
+  return r;
+}
+
+async function camofoxExpr(url, opts, ctx, steps, start) {
+  const t = Math.min(opts.timeout, 30000);
+  const tryResult = (tool, res) => {
+    const v = res.data?.result;
+    steps.push({ tool, ok: !res.failed && !isEmptyResult(v), reason: res.reason, elapsedMs: res.elapsedMs });
+    if (res.failed || isEmptyResult(v)) return null;
+    const str = smartStringify(v);
+    if (isErrorPage(str)) { steps[steps.length - 1].ok = false; steps[steps.length - 1].reason = 'error page detected via --expr'; return null; }
+    if (isSuspiciouslyShort(str)) steps[steps.length - 1].warning = `suspiciously short result ('${str}'): the selector may be wrong`;
+    return str;
+  };
+
+  const s1 = await run(CAMOFOX, ['evaluate', url, opts.expr], { timeout: t, env: CHILD_ENV });
+  const v1 = httpStatusOf(s1.data); if (v1 !== null) ctx.httpStatus = v1;
+  let str = tryResult('camofox-evaluate', s1);
+  if (str !== null) return finish(url, steps, start, ctx, { ok: true, content: str, chars: str.length, source: 'camofox-evaluate' });
+
+  // Second try in a tab left open for a moment, for pages that render late.
+  const open = await run(CAMOFOX, ['tab', 'open', url, '--wait'], { timeout: t, env: CHILD_ENV });
+  const v2 = httpStatusOf(open.data); if (v2 !== null) ctx.httpStatus = v2;
+  if (open.data?.tabId) {
+    const s2 = await run(CAMOFOX, ['tab', 'evaluate', open.data.tabId, opts.expr], { timeout: 15000, env: CHILD_ENV });
+    s2.elapsedMs += open.elapsedMs;
+    await run(CAMOFOX, ['tab', 'close', open.data.tabId], { timeout: 5000, env: CHILD_ENV });
+    str = tryResult('camofox-tab', s2);
+    if (str !== null) return finish(url, steps, start, ctx, { ok: true, content: str, chars: str.length, source: 'camofox-tab' });
+  } else {
+    steps.push({ tool: 'camofox-tab', ok: false, reason: open.reason || 'tab open failed', elapsedMs: open.elapsedMs });
+  }
+  const last = smartStringify(s1.data?.result ?? null);
+  const loaded = ctx.httpStatus !== null && ctx.httpStatus < 400;
+  return finish(url, steps, start, ctx, {
+    ok: false, content: last, chars: last?.length || 0, source: 'camofox',
+    reason: loaded ? 'expression returned nothing on a loaded page: check the selector' : 'Camofox could not evaluate the expression',
+    blocked: !loaded || isErrorPage(last),
+  });
+}
+
+async function camofoxRead(url, opts, ctx, steps, start) {
+  // One page load: camofox.mjs readability also takes snapshot and rendered text in the same tab
+  // when Readability is too poor.
+  const s1 = await run(CAMOFOX, ['readability', url, '--min-chars', String(opts.minChars)], { timeout: Math.min(opts.timeout, 45000), env: CHILD_ENV });
+  const v = httpStatusOf(s1.data); if (v !== null) ctx.httpStatus = v;
+  const item = s1.data?.results?.[0] || null;
+  const loadFailed = !item || !!item.error;
+  steps.push({ tool: 'camofox-readability', ok: !s1.failed && !loadFailed, reason: s1.reason || item?.error || null, elapsedMs: s1.elapsedMs });
+
+  const candidates = [];
+  if (item?.readability?.text) candidates.push({ source: 'camofox-readability', content: item.readability.text, title: item.readability.title || '' });
+  const snap = snapshotText(item?.snapshot);
+  if (snap) candidates.push({ source: 'camofox-snapshot', content: snap });
+  const rendered = smartStringify(item?.renderedText);
+  if (rendered) candidates.push({ source: 'camofox-render-text', content: rendered });
+
+  const title = candidates[0]?.title || '';
+  let reason = s1.reason || item?.error || 'no content';
+  for (const c of candidates) {
+    const poor = isPoorContent(c.content, opts.minChars);
+    if (!poor) return finish(url, steps, start, ctx, { ok: true, content: c.content, chars: c.content.length, title, source: c.source });
+    reason = poor;
+  }
+  const best = candidates.sort((a, b) => b.content.length - a.content.length)[0] || null;
+  return finish(url, steps, start, ctx, {
+    ok: false, content: best?.content || null, chars: best?.content.length || 0, title, source: best?.source || 'camofox',
+    reason,
+    blocked: loadFailed || (ctx.httpStatus !== null && ctx.httpStatus >= 400) || isErrorPage(best?.content),
+  });
+}
+
+async function processCamofox(url, opts) {
+  const start = Date.now();
+  if (camofoxStuck) {
+    return { url, ok: false, content: null, chars: 0, reason: 'Camofox stuck (restart failed), URL skipped', blocked: true, steps: [{ tool: 'camofox', ok: false, reason: 'skipped: Camofox stuck' }], elapsedMs: 0 };
+  }
+  const ctx = { httpStatus: null };
+  const steps = [];
+  const r = opts.expr ? await camofoxExpr(url, opts, ctx, steps, start) : await camofoxRead(url, opts, ctx, steps, start);
+  if (!r.ok && steps.some((s) => /camofox_stuck/.test(s.reason || ''))) {
+    markCamofoxStuck('restart failed');
+  } else if (!r.ok && opts.escalate && !camofoxProbed && steps.some(isTimeoutStep)) {
+    // A timeout can be a slow site or a stuck browser: a test tab tells them apart (once per run).
+    camofoxProbed = true;
+    const p = await run(CAMOFOX, ['probe'], { timeout: 15000, env: CHILD_ENV });
+    if (p.data?.healthy !== true) markCamofoxStuck(`${new URL(url).host} timed out and a test tab did not open`);
+  }
+  return r;
+}
+
+// ── CloakBrowser ─────────────────────────────────────────────────────────────
+
+function cloakNotInstalled(text) {
+  const hay = String(text || '').toLowerCase();
+  return hay.includes('cloakbrowser') && (hay.includes('cannot find package') || hay.includes('err_module_not_found') || hay.includes('cloak_not_installed'));
+}
+
+// cloak-fetch reports a single-URL failure as a JSON line on stderr.
+function cloakStderrError(stderr) {
+  const lines = String(stderr || '').split('\n').filter((l) => l.includes('"error"'));
+  for (const l of lines.reverse()) {
+    try { return JSON.parse(l).error.split('\n')[0]; } catch {}
+  }
+  return null;
+}
+
+// All URLs in one cloak-fetch process: one browser launch, a fresh context per URL.
+async function processCloak(urls, opts) {
+  const conc = 2;
+  const nav = Math.min(Math.floor(opts.timeout / 2), 30000);
+  const args = [...urls, '--format', 'readability', '--wait', String(opts.wait), '--timeout', String(nav), '--concurrency', String(conc)];
+  if (opts.expr) args.push('--expr', opts.expr);
+  if (opts.verbose) args.push('--verbose');
+  const rounds = Math.ceil(urls.length / conc);
+  log(`CloakBrowser: ${urls.length} URL(s)`);
+  const res = await run(CLOAK, args, { timeout: rounds * (nav + 40000) + 20000 });
+
+  let items;
+  if (urls.length === 1 && res.data && !res.data.results) items = [res.data];
+  else items = res.data?.results || [];
+
+  let globalReason = null;
+  if (!items.length) {
+    globalReason = cloakNotInstalled(`${res.stderr} ${res.reason}`)
+      ? `cloakbrowser not installed: run 'npm install' in the skill dir (${skillDir}), then 'node -e "import('cloakbrowser').then(c=>c.ensureBinary())"'`
+      : (cloakStderrError(res.stderr) || res.reason || 'CloakBrowser failed');
+  }
+
+  return urls.map((url, i) => {
+    const it = items[i];
+    const step = { tool: 'cloak', ok: false, reason: null, elapsedMs: it?.elapsedMs ?? res.elapsedMs };
+    if (!it || it.error) {
+      step.reason = it?.error || globalReason;
+      return { url, ok: false, content: null, chars: 0, reason: step.reason, source: 'cloak', steps: [step] };
+    }
+    const poor = opts.expr
+      ? (it.exprError ? `expression failed: ${it.exprError}`
+        : it.exprEmpty ? 'expression returned nothing: check the selector, or the element is not on the page (login, age gate, consent wall)'
+        : isErrorPage(it.content) ? 'error or challenge page detected via --expr' : null)
+      : isPoorContent(it.content, opts.minChars);
+    step.ok = !poor;
+    step.reason = poor;
+    const r = { url, ok: !poor, content: it.content || null, chars: (it.content || '').length, title: it.title || '', source: 'cloak', steps: [step] };
+    if (typeof it.httpStatus === 'number') r.httpStatus = it.httpStatus;
+    // Only an unresolved challenge is reported: a passed one is no news.
+    if (it.challenge && !it.challengeResolved) r.challenge = { ...it.challenge, resolved: false };
+    if (poor) r.reason = poor;
+    return r;
+  });
+}
+
+// ── Orchestration ────────────────────────────────────────────────────────────
+
+let overallStart = Date.now();
+let results = [];
+
+async function pool(items, n, fn) {
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      await fn(items[i], i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, worker));
+}
+
+function cut(r, maxChars) {
+  if (maxChars > 0 && typeof r.content === 'string' && r.content.length > maxChars) {
+    r.content = r.content.slice(0, maxChars);
+    r.truncated = true;
+  }
+  return r;
+}
+
+function output(obj) {
+  const res = (obj.results || []).map((r) => {
+    const { blocked, ...rest } = r;
+    return rest;
+  });
+  process.stdout.write(JSON.stringify({ version: VERSION, ...obj, ...(warnings.length ? { warnings } : {}), results: res, elapsedMs: Date.now() - overallStart }) + '\n');
+}
+
+function setupSignalHandlers(opts) {
+  const cleanup = () => {
+    for (const child of activeChildren) {
+      try { child.kill('SIGTERM'); } catch {}
+    }
+    const done = results.filter((r) => r && r.ok).map((r) => cut(r, opts.maxChars));
+    if (done.length) output({ ok: true, mode: 'partial', interrupted: true, results: done });
+    process.exit(130);
+  };
+  process.on('SIGINT', cleanup);
+  process.on('SIGTERM', cleanup);
+}
+
+async function main() {
+  const opts = parseArgs();
+  VERBOSE = opts.verbose;
+  setupSignalHandlers(opts);
+  overallStart = Date.now();
+  results = new Array(opts.urls.length).fill(null);
+
+  // URLs without a valid host (e.g. "http:///go/...") are reported, never loaded.
+  // checked on the raw string: the URL parser reads "http:///go/x" as host "go"
+  const invalid = new Set(opts.urls.filter((u) => !/^https?:\/\/[^/?#\s]/i.test(u)));
+  if (invalid.size) {
+    opts.urls.forEach((u, i) => {
+      if (invalid.has(u)) results[i] = { url: u, ok: false, content: null, chars: 0, reason: 'invalid URL (no host)', steps: [] };
+    });
+  }
+  const todo = opts.urls.map((u, i) => ({ u, i })).filter(({ u }) => !invalid.has(u));
+
+  if (opts.fallback) {
+    if (todo.length) {
+      const cloak = await processCloak(todo.map(({ u }) => u), opts);
+      cloak.forEach((c, k) => { results[todo[k].i] = c; });
+    }
+    output({ ok: true, mode: 'fallback', results: results.map((r) => cut(r, opts.maxChars)) });
+    return;
+  }
+
+  // Storage cleanup and browser start once, before the per-URL commands.
+  if (todo.length) {
+    // 45s: enough for a cold start or a browser restart; a stuck Camofox does not hold up the whole run.
+    const prep = await run(CAMOFOX, ['prepare'], { timeout: 45000 });
+    if (prep.failed) {
+      log(`camofox prepare: ${prep.reason}`);
+      // Camofox down or not opening tabs: every URL would wait for its own timeout.
+      if (opts.escalate) markCamofoxStuck(String(prep.reason).split('\n')[0].slice(0, 160));
+    }
+  }
+
+  if (opts.concurrency > 1) CHILD_ENV.CAMOFOX_NO_RECOVERY = '1';
+  await pool(todo, opts.concurrency, async ({ u, i }) => {
+    results[i] = await processCamofox(u, opts);
+  });
+
+  const toEscalate = opts.escalate
+    ? todo.map(({ i }) => ({ r: results[i], i })).filter(({ r }) => !r.ok && (!opts.expr || r.blocked))
+    : [];
+
+  if (toEscalate.length) {
+    log(`${toEscalate.length} URL(s) failed on Camofox, escalating to CloakBrowser`);
+    const cloak = await processCloak(toEscalate.map(({ r }) => r.url), opts);
+    cloak.forEach((c, k) => {
+      const { i, r } = toEscalate[k];
+      const camSteps = r.steps || [];
+      // Keep Camofox's result if Cloak got nothing better.
+      if (c.ok || (c.chars || 0) > (r.chars || 0)) results[i] = { ...c, steps: [...camSteps, ...c.steps] };
+      else results[i] = { ...r, ...(c.challenge ? { challenge: c.challenge } : {}), reason: `${r.reason}; cloak: ${c.reason}`, steps: [...camSteps, ...c.steps] };
+    });
+  }
+
+  output({
+    ok: true,
+    mode: toEscalate.length ? 'full-auto' : 'camofox',
+    ...(toEscalate.length ? { escalated: toEscalate.length } : {}),
+    results: results.map((r) => cut(r, opts.maxChars)),
+  });
+}
+
+main().catch((err) => {
+  process.stdout.write(JSON.stringify({ version: VERSION, ok: false, error: err.message }) + '\n');
+  process.exit(1);
+});

@@ -4,15 +4,25 @@
   <img src="../img/logoLarge-browser-search.png" alt="browser-search logo" width="80%">
 </p>
 
+<p align="center">
+  <a href="https://github.com/Johell1NS/browser-search/releases"><img src="https://img.shields.io/github/v/release/Johell1NS/browser-search" alt="Release"></a>
+  <a href="https://github.com/Johell1NS/browser-search"><img src="https://img.shields.io/github/stars/Johell1NS/browser-search" alt="GitHub stars"></a>
+  <a href="https://github.com/Johell1NS/browser-search/issues"><img src="https://img.shields.io/github/issues/Johell1NS/browser-search" alt="GitHub issues"></a>
+  <a href="../LICENSE"><img src="https://img.shields.io/github/license/Johell1NS/browser-search" alt="License: MIT"></a>
+  <a href="https://nodejs.org"><img src="https://img.shields.io/badge/node-%3E%3D20.19-brightgreen" alt="Node.js >=20.19"></a>
+  <a href="https://github.com/Johell1NS/browser-search/discussions"><img src="https://img.shields.io/badge/Discussions-GitHub-333333?logo=github&logoColor=white" alt="Discussions"></a>
+  <a href="https://x.com/Johell1NS"><img src="https://img.shields.io/badge/-Follow%20updates-333333?logo=x" alt="Follow updates"></a>
+</p>
+
 > **Une skill pour les agents IA.** OpenCode, Claude Code, Cursor, OpenClaw et bien d'autres. Recherchez sur le web avec SearXNG, naviguez avec Camofox, contournez les protections avec CloakBrowser. **Anti-hallucination par conception.** Le tout auto-hébergé, gratuit, illimité.
 
 ## Pourquoi ça existe
 
-browser-search est une SKILL — un ensemble d'instructions pour des agents IA comme OpenCode, Claude Code, Cursor, OpenClaw et autres. Elle apprend à votre agent comment rechercher et naviguer sur le web en utilisant trois outils open source orchestrés.
+Aujourd'hui, un agent IA qui navigue sur le web est comme un **voleur avec un passe-montagne** qui rôde dans une école de police. Les protections du site le bloquent, le défient, le rejettent.
 
-Le problème ? Le web est hostile à l'automatisation. Cloudflare, Akamai, DataDome et d'autres systèmes anti-bot bloquent les requêtes simples. Les sites modernes utilisent du JavaScript lourd, du chargement différé et du rendu côté client. Une seule solution ne suffit pas.
+👮 browser-search renverse la situation : votre agent cesse d'être le voleur et devient le **chef de la police**. Plus de tentatives d'accès maladroites. Il traverse chaque porte parce qu'il a les bons outils. SearXNG pour rechercher, Camofox pour naviguer, CloakBrowser quand le jeu se corse.
 
-`browser-search` orchestre **trois outils open source** en un seul système de recherche et de navigation conçu pour les agents IA. Chaque outil a son rôle, orchestré par la skill avec une logique d'escalade, une sélection automatique et une intégration prête à l'emploi :
+La skill impose l'utilisation exclusive de scripts déterministes. Cela **élimine les hallucinations du modèle**, même avec les modèles les moins chers. Les 3 outils sont décrits en langage naturel, mais l'exécution est rigide : le modèle ne peut ni se tromper de commande ni mal interpréter la sortie. Le résultat est un **succès garanti sur chaque requête** — la skill et ses scripts déterministes guident le modèle à parcourir le web jusqu'à trouver la réponse.
 
 1. **[SearXNG](https://github.com/searxng/searxng)** — métamoteur de recherche pour la phase de recherche (multisource, JSON)
 2. **[Camofox](https://github.com/jo-inc/camofox-browser)** — navigateur accessible via API REST pour les sites standards
@@ -41,6 +51,17 @@ Le flux typique : l'agent recherche d'abord avec SearXNG, puis navigue dans les 
 - **Furtivité native.** CloakBrowser détecte automatiquement les défis Cloudflare, Akamai, DataDome, Imperva, PerimeterX et DDoS-Guard, et attend leur résolution avant d'extraire le contenu.
 
 - **Fonctionne avec n'importe quel agent.** Le SKILL.md est écrit pour OpenCode, mais la logique est identique pour tout agent IA. Même README, même package.json, tout fonctionne partout. Demandez simplement à votre agent de convertir la skill pour son environnement.
+
+## Pourquoi c'est différent
+
+La plupart des outils web pour agents IA s'arrêtent là où commence le mur : quand un site présente un défi Cloudflare ou Akamai, ils renvoient une erreur et l'agent abandonne. browser-search est conçu pour le traverser.
+
+- **Recherche → navigation → bypass dans une seule skill.** Aucune intégration manuelle, aucun coût par requête, aucune clé API à acheter.
+- **Escalade à trois niveaux.** SearXNG pour une recherche en millisecondes, Camofox pour ~90 % des sites standard, CloakBrowser quand le site joue dur — automatiquement, sans intervention humaine.
+- **Résultats anti-bot prouvés.** CloakBrowser applique 58 correctifs au niveau du code source C++ et obtient 0.9 sur reCAPTCHA v3 (niveau humain, vérifié côté serveur), franchissant Cloudflare, Turnstile, DataDome, Akamai, Imperva, PerimeterX et DDoS-Guard — là où d'autres outils ne renvoient que `blocked_by_challenge`.
+- **Gratuit, privé, auto-hébergé.** SearXNG, Camofox et CloakBrowser tournent tous sur votre machine. Coût zéro, illimité, rien de facturé à l'usage.
+
+Là où les autres outils abandonnent, browser-search continue.
 
 ## 🏆 État de l'art
 
@@ -92,7 +113,7 @@ Conteneur Podman sur `localhost:8080`. Métamoteur qui interroge Google, Wikiped
 **Exemple :**
 
 ```bash
-curl -s "http://localhost:8080/search?format=json&q=largest+llm+benchmark+2026"
+node scripts/searxng/searxng.mjs search "largest llm benchmark 2026"
 ```
 
 L'agent a maintenant une liste d'URLs à visiter et décide de manière autonome s'il doit les naviguer avec Camofox ou CloakBrowser en fonction du site.
@@ -106,19 +127,14 @@ Conteneur Podman sur `localhost:9377`. Expose un navigateur Firefox complet via 
 **Commandes principales :**
 
 ```bash
-# Créer un onglet et naviguer
-curl -s -X POST "http://localhost:9377/tabs" \
-  -H 'Content-Type: application/json' \
-  -d '{"userId":"bot","url":"https://example.com"}'
+# Single-URL extraction (Readability.js, auto-fallback to snapshot)
+node scripts/camofox/camofox.mjs readability "https://example.com"
 
-# Lire un instantané (arbre d'accessibilité)
-curl -s "http://localhost:9377/tabs/<tabId>/snapshot?userId=bot"
+# JavaScript evaluation
+node scripts/camofox/camofox.mjs evaluate "https://example.com" "document.title"
 
-# Exécuter du JavaScript
-curl -s -X POST "http://localhost:9377/tabs/<tabId>/evaluate" \
-  -H 'Content-Type: application/json' \
-  -H "Authorization: Bearer $CAMOFOX_API_KEY" \
-  -d '{"userId":"bot","expression":"document.title"}'
+# Accessibility snapshot
+node scripts/camofox/camofox.mjs snapshot "https://example.com"
 ```
 
 ### Phase 3 — Navigation avec CloakBrowser (quand Camofox ne suffit pas)
@@ -135,7 +151,12 @@ Paquet npm basé sur Playwright + `cloakbrowser`. Lance un navigateur Chromium a
 ```bash
 node scripts/cloak/cloak-fetch.mjs "https://protected-site.com"
 node scripts/cloak/cloak-fetch.mjs "https://protected-site.com" --proxy socks5://... --geoip
+
+# Markdown output (requires: pip install markitdown)
+node scripts/cloak/cloak-fetch.mjs "https://example.com" --format markdown
 ```
+
+> **Note de version :** browser-search épingle CloakBrowser `^0.6.3` et Playwright Core `1.64.1`. CloakBrowser 0.6 nécessite Node.js 20.19+ ou 22.12+. La skill utilise le binaire gratuit de CloakBrowser (Chromium 146; 145 sur macOS), qui ne nécessite aucune clé de licence ; les mises à jour du wrapper (prise en charge Linux arm64, téléchargement du binaire plus sûr, fingerprint stable par profil persistant, actions humanisées plus fiables) s'y appliquent aussi. Une clé gratuite (connexion GitHub via `cloakbrowser login`) débloque le binaire le plus récent avec une seule session simultanée ; la skill ne l'utilise ni ne l'exige.
 
 ## Pourquoi à la fois Camofox et CloakBrowser ?
 
@@ -177,6 +198,21 @@ Installez la définition de la skill dans votre agent IA avec une seule commande
 npx skills add Johell1NS/browser-search
 ```
 
+> **Required after `npx skills add`:** CloakBrowser is an npm dependency (`cloakbrowser` + `playwright-core`). The `skills` installer does **not** run `npm install` automatically. You must run it manually inside the skill directory:
+>
+> ```bash
+> # Find your skill directory (OpenCode example):
+> #   ~/.config/opencode/skills/browser-search
+> #   or .agents/skills/browser-search  (project-local)
+> cd ~/.config/opencode/skills/browser-search
+> npm install
+> node -e "import('cloakbrowser').then(c=>c.ensureBinary())"
+> # Verify:
+> bash scripts/check.sh
+> ```
+>
+> Without this, SearXNG and Camofox (Podman) work, but `smart-extract` -> CloakBrowser (`--fallback` / `full-auto`) will fail with `ERR_MODULE_NOT_FOUND: Cannot find package 'cloakbrowser'`.
+
 Fonctionne avec plus de 70 agents IA, dont OpenCode, Claude Code, Cursor, GitHub Copilot et plus encore.
 
 ### Étape 2 — Configurer l'infrastructure
@@ -185,6 +221,7 @@ Fonctionne avec plus de 70 agents IA, dont OpenCode, Claude Code, Cursor, GitHub
 git clone https://github.com/Johell1NS/browser-search
 cd browser-search
 npm install
+node -e "import('cloakbrowser').then(c=>c.ensureBinary())"
 ```
 
 CloakBrowser est installé via npm. SearXNG et Camofox nécessitent des conteneurs Podman séparés — assurez-vous qu'ils soient en cours d'exécution avant d'utiliser la skill.
@@ -199,7 +236,25 @@ browser-search ne fournit pas de fichiers podman-compose ni de scripts d'install
 |---|---|---|
 | SearXNG | Podman, `:8080` | [docs.searxng.org](https://docs.searxng.org/admin/installation.html) |
 | Camofox | Podman, `:9377` | [github.com/jo-inc/camofox-browser](https://github.com/jo-inc/camofox-browser) |
-| CloakBrowser | npm (inclus) | `scripts/cloak/cloak-fetch.mjs` |
+| CloakBrowser | npm (requires `npm install` in skill dir + `ensureBinary`) | `scripts/cloak/cloak-fetch.mjs` |
+
+**Configuration de SearXNG (obligatoire)**
+
+L'installation par défaut de SearXNG a la sortie JSON **désactivée**, et la skill en a besoin : sans elle, le script échoue avec `HTTP 403`. Dans le `settings.yml` de SearXNG (le dossier `core-config` dans l'installation Podman officielle), utilisez :
+
+```yaml
+use_default_settings: true
+server:
+  secret_key: "<random>"   # or set SEARXNG_SECRET
+  limiter: false           # local instance: the limiter would block the script's JSON requests
+search:
+  formats: [html, json]
+```
+
+- `use_default_settings: true` garde les moteurs et les valeurs par défaut alignés sur le projet amont à chaque mise à jour. Pour activer des moteurs supplémentaires, ajoutez des entrées comme `engines:` → `- name: bing` avec `disabled: false`.
+- Gardez-le en local : liez SearXNG à `127.0.0.1` (`SEARXNG_HOST=127.0.0.1` dans `.env`).
+- Valkey/Redis n'est **pas nécessaire** à la skill (SearXNG ne l'utilise que pour le limiteur, qui reste désactivé).
+- Si SearXNG n'est pas sur `http://127.0.0.1:8080`, définissez `SEARXNG_URL`.
 
 **Pour l'agent IA — lisez ces fichiers :**
 
@@ -207,18 +262,22 @@ browser-search ne fournit pas de fichiers podman-compose ni de scripts d'install
 |---|---|
 | `SKILL.md` | Skill complète : commandes, escalade, dépannage |
 | `scripts/cloak/cloak-fetch.mjs` | Utilisation de la CLI CloakBrowser et toutes les options |
-| `scripts/setup-dependencies.sh` | Dépendances système |
-| `scripts/check-browser-search.sh` | Vérification post-installation |
+| `scripts/setup.sh` | Dépendances système |
+| `scripts/check.sh` | Vérification post-installation (se termine avec le code 1 si un composant ne fonctionne pas) |
 | `podman/setup.md` | Conseils de configuration Podman |
 
-**Remarque :** `SKILL.md` est écrite pour la syntaxe **OpenCode** (`exec`, `curl`). Si votre agent utilise un format différent (Claude Code, Cursor, etc.), lisez-la et convertissez les commandes dans la syntaxe de votre agent avant d'utiliser la skill.
+**Remarque :** `SKILL.md` est écrite pour la syntaxe **OpenCode** (`exec`, `node scripts`). Si votre agent utilise un format différent (Claude Code, Cursor, etc.), lisez-la et convertissez les commandes dans la syntaxe de votre agent avant d'utiliser la skill.
 
 ## Variables d'environnement
 
 | Variable | Requise pour | Défaut |
 |---|---|---|
+| `SEARXNG_URL` | SearXNG sur un autre hôte ou port (URL de base ou `.../search`) | `http://127.0.0.1:8080` |
 | `CAMOFOX_API_KEY` | evaluate, session, cleanup dans Camofox | — |
 | `CAMOFOX_ADMIN_KEY` | Point d'arrêt stop de Camofox | — |
+| `CAMOFOX_ACCESS_KEY` | Camofox démarré avec `CAMOFOX_ACCESS_KEY` (protège toutes les routes sauf `/health`) | — |
+| `CAMOFOX_URL` | Camofox sur un autre hôte ou port | `http://localhost:9377` |
+| `CAMOFOX_CONTAINER` | Conteneur redémarré lors de la récupération (Camofox local uniquement) | `camofox-browser` |
 
 ## Ce que cette skill NE fait PAS
 
@@ -243,7 +302,7 @@ browser-search comprend plusieurs couches de durcissement de la sécurité :
 
 - **Clés API.** Utilisez des variables d'environnement (`$CAMOFOX_API_KEY`) ou `--env-file` pour Podman. Ne collez jamais les clés sur la ligne de commande — elles apparaissent dans `ps aux` et l'historique du shell.
 - **Liaison Podman.** Utilisez toujours le préfixe `127.0.0.1:` pour le mappage de ports (`-p 127.0.0.1:9377:9377`). N'exposez jamais sur `0.0.0.0`.
-- **Encodage URL.** Utilisez `--data-urlencode` avec curl — n'interpolez jamais d'entrées brutes dans les URLs.
+- **Encodage URL.** Les scripts déterministes gèrent l'encodage en interne. Aucun échappement manuel nécessaire.
 - **Épinglage de versions.** Les dépendances utilisent des versions exactes (pas de plages `^`) et `package-lock.json` pour des builds reproductibles.
 
 ### Audit

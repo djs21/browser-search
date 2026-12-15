@@ -4,15 +4,25 @@
   <img src="../img/logoLarge-browser-search.png" alt="browser-search logo" width="80%">
 </p>
 
+<p align="center">
+  <a href="https://github.com/Johell1NS/browser-search/releases"><img src="https://img.shields.io/github/v/release/Johell1NS/browser-search" alt="Release"></a>
+  <a href="https://github.com/Johell1NS/browser-search"><img src="https://img.shields.io/github/stars/Johell1NS/browser-search" alt="GitHub stars"></a>
+  <a href="https://github.com/Johell1NS/browser-search/issues"><img src="https://img.shields.io/github/issues/Johell1NS/browser-search" alt="GitHub issues"></a>
+  <a href="../LICENSE"><img src="https://img.shields.io/github/license/Johell1NS/browser-search" alt="License: MIT"></a>
+  <a href="https://nodejs.org"><img src="https://img.shields.io/badge/node-%3E%3D20.19-brightgreen" alt="Node.js >=20.19"></a>
+  <a href="https://github.com/Johell1NS/browser-search/discussions"><img src="https://img.shields.io/badge/Discussions-GitHub-333333?logo=github&logoColor=white" alt="Discussions"></a>
+  <a href="https://x.com/Johell1NS"><img src="https://img.shields.io/badge/-Follow%20updates-333333?logo=x" alt="Follow updates"></a>
+</p>
+
 > **مهارة لوكلاء الذكاء الاصطناعي.** OpenCode، Claude Code، Cursor، OpenClaw وغيرهم. ابحث في الويب باستخدام SearXNG، تصفح باستخدام Camofox، تجاوز الحماية باستخدام CloakBrowser. **مكافحة الهلوسة بالتصميم.** كل شيء مستضاف ذاتياً، مجاني، غير محدود.
 
 ## لماذا هي موجودة
 
-browser-search هي مهارة — مجموعة تعليمات لوكلاء الذكاء الاصطناعي مثل OpenCode وClaude Code وCursor وOpenClaw وغيرهم. إنها تعلم وكيلك كيفية البحث والتصفح في الويب باستخدام ثلاث أدوات مفتوحة المصدر منسقة.
+اليوم، وكيل الذكاء الاصطناعي الذي يحاول تصفح الويب يشبه **لصاً يرتدي قناعاً** يتسلل إلى أكاديمية الشرطة. حماية الموقع تمنعه وتتحداه وترفضه.
 
-المشكلة؟ الويب معادٍ للأتمتة. Cloudflare وAkamai وDataDome وأنظمة مكافحة البوت الأخرى تمنع الطلبات البسيطة. المواقع الحديثة تستخدم JavaScript ثقيلاً وتحميلاً بطيئاً وعرضاً من جانب العميل. حل واحد لا يكفي.
+👮 browser-search يقلب الوضع: وكيلك لم يعد اللص بل أصبح **قائد الشرطة**. لا مزيد من محاولات الوصول الخرقاء. يعبر كل باب لأنه يمتلك الأدوات الصحيحة. SearXNG للبحث، Camofox للتصفح، CloakBrowser عندما يشتد اللعب.
 
-`browser-search` ينسق **ثلاث أدوات مفتوحة المصدر** في نظام بحث وتصفح واحد مصمم لوكلاء الذكاء الاصطناعي. كل أداة لها دورها، يتم تنسيقها بواسطة المهارة مع منطق التصعيد والاختيار التلقائي والتكامل الجاهز للاستخدام:
+المهارة تفرض الاستخدام الحصري للنصوص الحتمية. هذا **يزيل هلوسات النموذج**، حتى مع أرخص النماذج. الأدوات الثلاث موصوفة بلغة طبيعية، لكن التنفيذ صارم: لا يمكن للنموذج أن يخطئ في الأمر أو يسيء تفسير المخرجات. النتيجة هي **نجاح مضمون في كل استعلام** — المهارة ونصوصها الحتمية توجه النموذج لتمشيط الويب حتى يجد الإجابة.
 
 1. **[SearXNG](https://github.com/searxng/searxng)** — محرك بحث وصفي لمرحلة البحث (متعدد المصادر، JSON)
 2. **[Camofox](https://github.com/jo-inc/camofox-browser)** — متصفح يمكن الوصول إليه عبر REST API للمواقع القياسية
@@ -41,6 +51,17 @@ browser-search هي مهارة — مجموعة تعليمات لوكلاء ال
 - **تخفي أصلي.** CloakBrowser يكتشف تلقائياً تحديات Cloudflare وAkamai وDataDome وImperva وPerimeterX وDDoS-Guard، وينتظر حلها قبل استخراج المحتوى.
 
 - **يعمل مع أي وكيل.** SKILL.md مكتوب لـ OpenCode، لكن المنطق متطابق لأي وكيل ذكاء اصطناعي. نفس README، نفس package.json، كل شيء يعمل في كل مكان. فقط اطلب من وكيلك تحويل المهارة لبيئته.
+
+## لماذا هو مختلف
+
+معظم أدوات الويب لوكلاء الذكاء الاصطناعي تتوقف عند بداية الجدار: عندما يقدم موقع تحدي Cloudflare أو Akamai، تعيد خطأً ويستسلم الوكيل. browser-search مصمم ليعبر الجدار بدلاً من ذلك.
+
+- **بحث → تصفح → تجاوز في مهارة واحدة.** لا تكامل يدوي، لا تكلفة لكل استعلام، لا مفاتيح API للشراء.
+- **تصعيد من ثلاث طبقات.** SearXNG لبحث في أجزاء من الثانية، Camofox لنحو 90% من المواقع القياسية، CloakBrowser عندما يلعب الموقع بقوة — تلقائياً، دون تدخل بشري.
+- **نتائج مضادة للبوت مثبتة.** CloakBrowser يطبق 58 تصحيحاً على مستوى الكود المصدري C++ ويحقق 0.9 في reCAPTCHA v3 (مستوى بشري، مُتحقق منه على الخادم)، متجاوزاً Cloudflare وTurnstile وDataDome وAkamai وImperva وPerimeterX وDDoS-Guard — بينما تعيد الأدوات الأخرى فقط `blocked_by_challenge`.
+- **مجاني، خاص، مستضاف ذاتياً.** SearXNG وCamofox وCloakBrowser كلها تعمل على جهازك. صفر تكلفة، غير محدود، لا شيء يُقاس.
+
+حيث تستسلم الأدوات الأخرى، browser-search يواصل المضي قدماً.
 
 ## 🏆 أحدث ما توصلت إليه التكنولوجيا
 
@@ -92,7 +113,7 @@ browser-search هي مهارة — مجموعة تعليمات لوكلاء ال
 **مثال:**
 
 ```bash
-curl -s "http://localhost:8080/search?format=json&q=largest+llm+benchmark+2026"
+node scripts/searxng/searxng.mjs search "largest llm benchmark 2026"
 ```
 
 الوكيل لديه الآن قائمة عناوين URL لزيارتها ويقرر بشكل مستقل ما إذا كان سيتصفحها باستخدام Camofox أو CloakBrowser بناءً على الموقع.
@@ -106,19 +127,14 @@ curl -s "http://localhost:8080/search?format=json&q=largest+llm+benchmark+2026"
 **الأوامر الرئيسية:**
 
 ```bash
-# إنشاء علامة تبويب والتنقل
-curl -s -X POST "http://localhost:9377/tabs" \
-  -H 'Content-Type: application/json' \
-  -d '{"userId":"bot","url":"https://example.com"}'
+# Single-URL extraction (Readability.js, auto-fallback to snapshot)
+node scripts/camofox/camofox.mjs readability "https://example.com"
 
-# قراءة لقطة (شجرة الوصول)
-curl -s "http://localhost:9377/tabs/<tabId>/snapshot?userId=bot"
+# JavaScript evaluation
+node scripts/camofox/camofox.mjs evaluate "https://example.com" "document.title"
 
-# تنفيذ JavaScript
-curl -s -X POST "http://localhost:9377/tabs/<tabId>/evaluate" \
-  -H 'Content-Type: application/json' \
-  -H "Authorization: Bearer $CAMOFOX_API_KEY" \
-  -d '{"userId":"bot","expression":"document.title"}'
+# Accessibility snapshot
+node scripts/camofox/camofox.mjs snapshot "https://example.com"
 ```
 
 ### المرحلة 3 — التصفح باستخدام CloakBrowser (عندما لا يكون Camofox كافياً)
@@ -135,7 +151,12 @@ curl -s -X POST "http://localhost:9377/tabs/<tabId>/evaluate" \
 ```bash
 node scripts/cloak/cloak-fetch.mjs "https://protected-site.com"
 node scripts/cloak/cloak-fetch.mjs "https://protected-site.com" --proxy socks5://... --geoip
+
+# Markdown output (requires: pip install markitdown)
+node scripts/cloak/cloak-fetch.mjs "https://example.com" --format markdown
 ```
+
+> **ملاحظة الإصدار:** يُثبّت browser-search على CloakBrowser `^0.6.3` وPlaywright Core `1.64.1`. يتطلب CloakBrowser 0.6 الإصدار Node.js 20.19+ أو 22.12+. تستخدم المهارة الملف التنفيذي المجاني لـ CloakBrowser (Chromium 146; 145 على macOS) الذي لا يحتاج إلى مفتاح ترخيص؛ وتسري عليه أيضًا تحديثات الغلاف (دعم Linux arm64، تنزيل أكثر أمانًا للملف التنفيذي، بصمة مستقرة لكل ملف تعريف دائم، إجراءات بشرية المحاكاة أكثر موثوقية). يتيح مفتاح مجاني (تسجيل الدخول عبر GitHub بالأمر `cloakbrowser login`) استخدام أحدث ملف تنفيذي مع جلسة متزامنة واحدة؛ والمهارة لا تستخدمه ولا تشترطه.
 
 ## لماذا كل من Camofox وCloakBrowser؟
 
@@ -177,6 +198,21 @@ Camofox يتعامل مع المسار السريع. CloakBrowser يتعامل �
 npx skills add Johell1NS/browser-search
 ```
 
+> **Required after `npx skills add`:** CloakBrowser is an npm dependency (`cloakbrowser` + `playwright-core`). The `skills` installer does **not** run `npm install` automatically. You must run it manually inside the skill directory:
+>
+> ```bash
+> # Find your skill directory (OpenCode example):
+> #   ~/.config/opencode/skills/browser-search
+> #   or .agents/skills/browser-search  (project-local)
+> cd ~/.config/opencode/skills/browser-search
+> npm install
+> node -e "import('cloakbrowser').then(c=>c.ensureBinary())"
+> # Verify:
+> bash scripts/check.sh
+> ```
+>
+> Without this, SearXNG and Camofox (Podman) work, but `smart-extract` -> CloakBrowser (`--fallback` / `full-auto`) will fail with `ERR_MODULE_NOT_FOUND: Cannot find package 'cloakbrowser'`.
+
 يعمل مع أكثر من 70 وكيل ذكاء اصطناعي بما في ذلك OpenCode وClaude Code وCursor وGitHub Copilot والمزيد.
 
 ### الخطوة 2 — إعداد البنية التحتية
@@ -185,6 +221,7 @@ npx skills add Johell1NS/browser-search
 git clone https://github.com/Johell1NS/browser-search
 cd browser-search
 npm install
+node -e "import('cloakbrowser').then(c=>c.ensureBinary())"
 ```
 
 يتم تثبيت CloakBrowser عبر npm. يتطلب SearXNG وCamofox حاويات Podman منفصلة — تأكد من تشغيلها قبل استخدام المهارة.
@@ -199,7 +236,25 @@ browser-search لا يوفر ملفات podman-compose أو نصوص تثبيت 
 |---|---|---|
 | SearXNG | Podman، `:8080` | [docs.searxng.org](https://docs.searxng.org/admin/installation.html) |
 | Camofox | Podman، `:9377` | [github.com/jo-inc/camofox-browser](https://github.com/jo-inc/camofox-browser) |
-| CloakBrowser | npm (مضمن) | `scripts/cloak/cloak-fetch.mjs` |
+| CloakBrowser | npm (requires `npm install` in skill dir + `ensureBinary`) | `scripts/cloak/cloak-fetch.mjs` |
+
+**إعداد SearXNG (مطلوب)**
+
+التثبيت الافتراضي لـ SearXNG يُعطّل مخرجات JSON، والمهارة تحتاجها: بدونها يفشل السكربت بالخطأ `HTTP 403`. في ملف `settings.yml` الخاص بـ SearXNG (المجلد `core-config` في إعداد Podman الرسمي) استخدم:
+
+```yaml
+use_default_settings: true
+server:
+  secret_key: "<random>"   # or set SEARXNG_SECRET
+  limiter: false           # local instance: the limiter would block the script's JSON requests
+search:
+  formats: [html, json]
+```
+
+- يُبقي `use_default_settings: true` المحركات والإعدادات الافتراضية متوافقة مع المشروع الأصلي عند كل تحديث. لتفعيل محركات إضافية أضف إدخالات مثل `engines:` ← `- name: bing` مع `disabled: false`.
+- أبقِه محليًا: اربط SearXNG بالعنوان `127.0.0.1` (`SEARXNG_HOST=127.0.0.1` في `.env`).
+- المهارة **لا تحتاج** إلى Valkey/Redis (يستخدمه SearXNG فقط للمحدِّد limiter، وهو معطّل).
+- إذا لم يكن SearXNG على `http://127.0.0.1:8080`، فاضبط `SEARXNG_URL`.
 
 **لوكيل الذكاء الاصطناعي — اقرأ هذه الملفات:**
 
@@ -207,18 +262,22 @@ browser-search لا يوفر ملفات podman-compose أو نصوص تثبيت 
 |---|---|
 | `SKILL.md` | المهارة الكاملة: الأوامر، التصعيد، استكشاف الأخطاء |
 | `scripts/cloak/cloak-fetch.mjs` | استخدام واجهة CLI لـ CloakBrowser وجميع الخيارات |
-| `scripts/setup-dependencies.sh` | تبعيات النظام |
-| `scripts/check-browser-search.sh` | التحقق بعد التثبيت |
+| `scripts/setup.sh` | تبعيات النظام |
+| `scripts/check.sh` | التحقق بعد التثبيت (يخرج بالرمز 1 إذا كان أحد المكونات لا يعمل) |
 | `podman/setup.md` | نصائح إعداد Podman |
 
-**ملاحظة:** `SKILL.md` مكتوب بناء جملة **OpenCode** (`exec`، `curl`). إذا كان وكيلك يستخدم تنسيقاً مختلفاً (Claude Code، Cursor، إلخ)، اقرأه وحوّل الأوامر إلى بناء جملة وكيلك قبل استخدام المهارة.
+**ملاحظة:** `SKILL.md` مكتوب بناء جملة **OpenCode** (`exec`، `node scripts`). إذا كان وكيلك يستخدم تنسيقاً مختلفاً (Claude Code، Cursor، إلخ)، اقرأه وحوّل الأوامر إلى بناء جملة وكيلك قبل استخدام المهارة.
 
 ## متغيرات البيئة
 
 | المتغير | مطلوب لـ | الافتراضي |
 |---|---|---|
+| `SEARXNG_URL` | SearXNG على مضيف أو منفذ آخر (عنوان URL الأساسي أو `.../search`) | `http://127.0.0.1:8080` |
 | `CAMOFOX_API_KEY` | evaluate، session، cleanup في Camofox | — |
 | `CAMOFOX_ADMIN_KEY` | نقطة إيقاف Camofox | — |
+| `CAMOFOX_ACCESS_KEY` | Camofox المُشغَّل مع `CAMOFOX_ACCESS_KEY` (يحمي كل المسارات عدا `/health`) | — |
+| `CAMOFOX_URL` | Camofox على مضيف أو منفذ آخر | `http://localhost:9377` |
+| `CAMOFOX_CONTAINER` | الحاوية التي يُعاد تشغيلها عند الاسترداد (لـ Camofox المحلي فقط) | `camofox-browser` |
 
 ## ما لا تفعله هذه المهارة
 
@@ -243,7 +302,7 @@ browser-search يتضمن عدة طبقات من تعزيز الأمان:
 
 - **مفاتيح API.** استخدم متغيرات البيئة (`$CAMOFOX_API_KEY`) أو `--env-file` لـ Podman. لا تلصق المفاتيح أبداً في سطر الأوامر — تظهر في `ps aux` وسجل الأوامر.
 - **ربط Podman.** استخدم دائماً البادئة `127.0.0.1:` لتعيين المنفذ (`-p 127.0.0.1:9377:9377`). لا تعرض أبداً على `0.0.0.0`.
-- **ترميز URL.** استخدم `--data-urlencode` مع curl — لا تقم أبداً بإدراج المدخلات الخام في URLs.
+- **ترميز URL.** تتعامل النصوص الحتمية مع الترميز داخلياً. لا حاجة للتشفير اليدوي.
 - **تثبيت الإصدارات.** التبعيات تستخدم إصدارات محددة (بدون نطاقات `^`) و `package-lock.json` لبناءات قابلة للتكرار.
 
 ### التدقيق

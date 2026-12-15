@@ -7,7 +7,9 @@ const RULES = [
     minScore: 10,
     rules: [
       { reason: 'cf-mitigated response header', pattern: /header:cf-mitigated=challenge/i, score: 10 },
-      { reason: 'Cloudflare challenge platform resource', pattern: /\/cdn-cgi\/challenge-platform/i, score: 10 },
+      // /cdn-cgi/challenge-platform/scripts/ (jsd, precursor) is a passive script Cloudflare also loads
+      // on normal pages, after a challenge has been passed: it is not a challenge.
+      { reason: 'Cloudflare challenge platform resource', pattern: /\/cdn-cgi\/challenge-platform\/(?!scripts\/)/i, score: 10 },
       { reason: 'Cloudflare challenge token marker', pattern: /cf_chl_/i, score: 10 },
       { reason: 'Cloudflare browser verification marker', pattern: /cf-browser-verification/i, score: 10 },
       { reason: 'Cloudflare challenge frame', pattern: /challenges\.cloudflare\.com\/cdn-cgi\/challenge-platform/i, score: 10 },
@@ -124,18 +126,19 @@ export async function extractState(page, navigationResponse) {
   };
 }
 
-export async function waitForChallenge(page, timeoutMs) {
+// initialResponse: the goto() response. Its headers (e.g. cf-mitigated) are checked right away,
+// so a page without a challenge returns at once instead of waiting for a navigation that never comes.
+export async function waitForChallenge(page, timeoutMs, initialResponse = null) {
   if (timeoutMs <= 0) return { detected: false, resolved: false, timedOut: false, elapsedMs: 0 };
 
   const start = Date.now();
 
-  let navResponse;
-  try { navResponse = await page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 3000 }).catch(() => null); } catch {}
-  let state = await extractState(page, navResponse);
+  let state = await extractState(page, initialResponse);
   let detection = detectChallenge(state);
 
   if (!detection) return { detected: false, resolved: false, timedOut: false, elapsedMs: Date.now() - start };
 
+  const strategy = detection.strategy;
   process.stderr.write(JSON.stringify({ challenge: detection.strategy, reason: detection.reason }) + '\n');
 
   while (Date.now() - start < timeoutMs) {
@@ -151,7 +154,7 @@ export async function waitForChallenge(page, timeoutMs) {
     if (!detection) {
       const elapsedMs = Date.now() - start;
       process.stderr.write(JSON.stringify({ challengeResolved: true, elapsedMs }) + '\n');
-      return { detected: true, resolved: true, timedOut: false, elapsedMs };
+      return { detected: true, strategy, resolved: true, timedOut: false, elapsedMs };
     }
 
     if (remaining <= pollMs) break;
@@ -159,7 +162,7 @@ export async function waitForChallenge(page, timeoutMs) {
 
   const elapsedMs = Date.now() - start;
   process.stderr.write(JSON.stringify({ challengeResolved: false, timedOut: true, elapsedMs }) + '\n');
-  return { detected: true, resolved: false, timedOut: true, elapsedMs };
+  return { detected: true, strategy, resolved: false, timedOut: true, elapsedMs };
 }
 
 function collectTechnicalValues(state) {

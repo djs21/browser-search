@@ -4,10 +4,12 @@
 # =============================================================================
 #
 #  Verifies the status of browser-search components:
-#    - Podman accessibility
-#    - SearXNG container (health check)
-#    - Camofox container (health check)
+#    - Podman availability (only when SearXNG or Camofox run on this machine)
+#    - SearXNG JSON API (SEARXNG_URL, base URL or .../search)
+#    - Camofox API (CAMOFOX_URL), including CAMOFOX_ACCESS_KEY authentication
 #    - CloakBrowser npm module
+#
+#  Exits with code 1 when a required component is not working.
 #
 #  USAGE:
 #    ./scripts/check.sh
@@ -17,11 +19,17 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-CAMOFOX_CONTAINER="camofox-browser"
+CAMOFOX_CONTAINER="${CAMOFOX_CONTAINER:-camofox-browser}"
 
 PASSED=true
-SEARXNG_URL="${SEARXNG_URL:-http://127.0.0.1:8080/search}"
+# Same normalization as searxng.mjs: accept a base URL or one ending in /search.
+SEARXNG_BASE="${SEARXNG_URL:-http://127.0.0.1:8080}"
+SEARXNG_BASE="${SEARXNG_BASE%/}"
+SEARXNG_BASE="${SEARXNG_BASE%/search}"
+SEARXNG_SEARCH="${SEARXNG_BASE}/search"
 CAMOFOX_URL="${CAMOFOX_URL:-http://127.0.0.1:9377}"
+CAMOFOX_URL="${CAMOFOX_URL%/}"
+CAMOFOX_ACCESS_KEY="${CAMOFOX_ACCESS_KEY:-}"
 
 # ── Colors ──
 RED='\033[0;31m'
@@ -42,12 +50,30 @@ podman_running_name() {
         | grep -E "$pattern" | head -1 || true
 }
 
-searxng_api_ok() {
-    curl -sf --max-time 10 "${SEARXNG_URL}?format=json&q=health" >/dev/null 2>&1
+# Host part of a URL (IPv6 keeps its brackets).
+url_host() {
+    echo "$1" | sed -E 's#^[a-zA-Z][a-zA-Z0-9+.-]*://([^/@]*@)?(\[[^]]*\]|[^:/]+).*#\2#'
 }
 
-camofox_api_ok() {
-    curl -sf --max-time 5 "${CAMOFOX_URL}/health" >/dev/null 2>&1
+is_local_url() {
+    case "$(url_host "$1")" in
+        localhost|127.*|0.0.0.0|"[::1]") return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+# Reads JSON on stdin and prints the value at a dotted path ("" when missing or not JSON).
+json_get() {
+    node -e '
+      let s = "";
+      process.stdin.on("data", (c) => (s += c)).on("end", () => {
+        try {
+          let v = JSON.parse(s);
+          for (const k of process.argv[1].split(".")) v = v == null ? undefined : v[k];
+          if (v !== undefined) console.log(Array.isArray(v) ? v.length : v);
+        } catch {}
+      });
+    ' "$1" 2>/dev/null || true
 }
 
 cloak_pkg_ok() {
@@ -58,15 +84,14 @@ cloak_pkg_ok() {
 
 cloak_version() {
     (cd "$SCRIPT_DIR" && node -e "
-      import { createRequire } from 'module';
-      const require = createRequire(import.meta.url);
-      console.log(require('cloakbrowser/package.json').version);
+      import { readFileSync } from 'fs';
+      console.log(JSON.parse(readFileSync('node_modules/cloakbrowser/package.json', 'utf8')).version);
     " 2>/dev/null) || echo 'not installed'
 }
 
 cloak_binary_ok() {
     [ -d "$HOME/.cloakbrowser" ] && \
-        find "$HOME/.cloakbrowser" -type f \( -name chrome -o -name chromium \) 2>/dev/null | grep -q .
+        find "$HOME/.cloakbrowser" -type f \( -name chrome -o -name chromium -o -name chrome.exe -o -name chromium.exe \) 2>/dev/null | grep -q .
 }
 
 show_help() {
@@ -87,52 +112,98 @@ echo "  $(date '+%Y-%m-%d %H:%M:%S')"
 echo "=================================================="
 echo ""
 
+# Podman is needed only for services running on this machine; external APIs are checked over HTTP.
+NEED_PODMAN=false
+if is_local_url "$SEARXNG_BASE" || is_local_url "$CAMOFOX_URL"; then NEED_PODMAN=true; fi
+PODMAN_OK=false
+
 echo "─── Podman ───"
-if podman --version >/dev/null 2>&1; then
+if podman info >/dev/null 2>&1; then
+    PODMAN_OK=true
     PODMAN_VER=$(podman --version 2>/dev/null | awk '{print $3}' | tr -d ',')
-    ok "Podman $PODMAN_VER"
+    ok "Podman ${PODMAN_VER:-?} (available)"
+elif [ "$NEED_PODMAN" = false ]; then
+    info "Podman not checked: SearXNG and Camofox are external services"
+elif podman --version >/dev/null 2>&1; then
+    warn "Podman CLI installed but podman info failed (check rootless setup or permissions)"
 else
-    fail "Podman not installed or not accessible"
-    warn "SearXNG and Camofox require Podman"
+    warn "Podman not installed or not in PATH"
 fi
 sep
 
+# Container lookups only make sense when Podman answers.
+container_running() { [ "$PODMAN_OK" = true ] && podman_running_name "$1" || true; }
+container_exists() { [ "$PODMAN_OK" = true ] && podman ps -a --format '{{.Names}}' 2>/dev/null | grep -qE "$1"; }
+
 echo "─── SearXNG ───"
-SEARXNG_NAME=$(podman_running_name 'searxng')
-if searxng_api_ok; then
-    HEALTH=$(curl -s --max-time 10 "${SEARXNG_URL}?format=json&q=health" 2>/dev/null || echo "")
-    RESULT_COUNT=$(echo "$HEALTH" | python3 -c "import sys,json; d=json.load(sys.stdin); print(len(d.get('results',[])))" 2>/dev/null || echo "?")
-    LABEL="${SEARXNG_URL}"
-    if [ -n "$SEARXNG_NAME" ]; then LABEL="$SEARXNG_NAME ($SEARXNG_URL)"; fi
-    ok "SearXNG running (${LABEL}, ${RESULT_COUNT} results in test query)"
+SEARXNG_STATUS="not working"
+SEARXNG_NAME=$(container_running 'searxng')
+LABEL="${SEARXNG_BASE}"
+if [ -n "$SEARXNG_NAME" ]; then LABEL="$SEARXNG_NAME ($SEARXNG_BASE)"; fi
+SX_BODY_FILE=$(mktemp)
+SX_CODE=$(curl -s -o "$SX_BODY_FILE" -w '%{http_code}' --max-time 15 "${SEARXNG_SEARCH}?format=json&q=health" 2>/dev/null || true)
+SX_RESULTS=$(json_get results < "$SX_BODY_FILE")
+rm -f "$SX_BODY_FILE"
+if [ "$SX_CODE" = "200" ] && [ -n "$SX_RESULTS" ]; then
+    SEARXNG_STATUS="running"
+    ok "SearXNG running (${LABEL}, ${SX_RESULTS} results in test query)"
+elif [ "$SX_CODE" = "403" ]; then
+    fail "SearXNG responds but JSON output is disabled (add 'json' to search.formats in settings.yml, see README)"
+elif [ -n "$SX_CODE" ] && [ "$SX_CODE" != "000" ]; then
+    fail "SearXNG at ${SEARXNG_SEARCH} answered HTTP ${SX_CODE} without JSON results (check SEARXNG_URL)"
 elif [ -n "$SEARXNG_NAME" ]; then
-    warn "SearXNG container running ($SEARXNG_NAME) but API not responding at ${SEARXNG_URL}"
-elif podman ps -a --format '{{.Names}}' 2>/dev/null | grep -qE 'searxng'; then
-    warn "SearXNG container exists but is not running"
+    fail "SearXNG container running ($SEARXNG_NAME) but API not responding at ${SEARXNG_SEARCH}"
+elif container_exists 'searxng'; then
+    fail "SearXNG container exists but is not running"
 else
-    warn "SearXNG container not found"
-    info "See podman/setup.md for setup instructions"
+    fail "SearXNG not reachable at ${SEARXNG_SEARCH}"
+    info "To install: https://docs.searxng.org/admin/installation.html"
     info "Bind locally: set SEARXNG_HOST=127.0.0.1 in searxng/.env"
+    info "Running elsewhere? Set SEARXNG_URL"
 fi
 sep
 
 echo "─── Camofox ───"
-CAMOFOX_NAME=$(podman_running_name 'camofox')
-if camofox_api_ok; then
-    HEALTH=$(curl -s --max-time 5 "${CAMOFOX_URL}/health" 2>/dev/null || echo "")
-    BROWSER_OK=$(echo "$HEALTH" | python3 -c "import sys,json; print(json.load(sys.stdin).get('browserConnected','?'))" 2>/dev/null || echo "?")
-    TAB_COUNT=$(echo "$HEALTH" | python3 -c "import sys,json; print(json.load(sys.stdin).get('activeTabs','?'))" 2>/dev/null || echo "?")
-    LABEL="${CAMOFOX_URL}"
-    if [ -n "$CAMOFOX_NAME" ]; then LABEL="$CAMOFOX_NAME ($CAMOFOX_URL)"; fi
-    ok "Camofox running (${LABEL}, browserConnected: ${BROWSER_OK}, tabs: ${TAB_COUNT})"
+CAMO_STATUS="not working"
+CAMOFOX_NAME=$(container_running 'camofox')
+LABEL="${CAMOFOX_URL}"
+if [ -n "$CAMOFOX_NAME" ]; then LABEL="$CAMOFOX_NAME ($CAMOFOX_URL)"; fi
+HEALTH=$(curl -sf --max-time 5 "${CAMOFOX_URL}/health" 2>/dev/null || true)
+if [ -n "$HEALTH" ]; then
+    BROWSER_OK=$(echo "$HEALTH" | json_get browserConnected)
+    TAB_COUNT=$(echo "$HEALTH" | json_get activeTabs)
+    HEAP_MB=$(echo "$HEALTH" | json_get memory.heapUsedMb)
+    # /health is never authenticated: probe a protected route to catch CAMOFOX_ACCESS_KEY problems.
+    AUTH_ARGS=()
+    if [ -n "$CAMOFOX_ACCESS_KEY" ]; then AUTH_ARGS=(-H "Authorization: Bearer ${CAMOFOX_ACCESS_KEY}"); fi
+    AUTH_CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 ${AUTH_ARGS[@]+"${AUTH_ARGS[@]}"} "${CAMOFOX_URL}/tabs?userId=check-sh" 2>/dev/null || true)
+    if [ "$AUTH_CODE" = "401" ] || [ "$AUTH_CODE" = "403" ]; then
+        if [ -n "$CAMOFOX_ACCESS_KEY" ]; then
+            fail "Camofox rejects CAMOFOX_ACCESS_KEY (HTTP ${AUTH_CODE}): the key does not match the server's"
+        else
+            fail "Camofox requires authentication (HTTP ${AUTH_CODE}): set CAMOFOX_ACCESS_KEY to the server's key"
+        fi
+    elif [ "$AUTH_CODE" != "200" ]; then
+        fail "Camofox /health answers but the API does not (GET /tabs → HTTP ${AUTH_CODE:-none})"
+    else
+        CAMO_STATUS="running"
+        ok "Camofox running (${LABEL}, browserConnected: ${BROWSER_OK:-?}, tabs: ${TAB_COUNT:-?}, heap: ${HEAP_MB:-?} MB)"
+    fi
+    # Podman's default /dev/shm (64 MB) makes the Firefox renderer crash on heavy pages.
+    if [ -n "$CAMOFOX_NAME" ]; then
+        SHM_BYTES=$(podman inspect "$CAMOFOX_NAME" --format '{{.HostConfig.ShmSize}}' 2>/dev/null || true)
+        if [[ "$SHM_BYTES" =~ ^[0-9]+$ ]] && [ "$SHM_BYTES" -gt 0 ] && [ "$SHM_BYTES" -lt 1073741824 ]; then
+            warn "Camofox /dev/shm is $((SHM_BYTES / 1048576)) MB: heavy pages may crash (\"page crashed\"). Recreate the container with --shm-size=2g (podman/setup.md)"
+        fi
+    fi
 elif [ -n "$CAMOFOX_NAME" ]; then
-    warn "Camofox container running ($CAMOFOX_NAME) but API not responding at ${CAMOFOX_URL}"
-elif podman ps -a --format '{{.Names}}' 2>/dev/null | grep -qE 'camofox'; then
-    warn "Camofox container exists but is not running"
+    fail "Camofox container running ($CAMOFOX_NAME) but API not responding at ${CAMOFOX_URL}"
+elif container_exists 'camofox'; then
+    fail "Camofox container exists but is not running"
 else
-    warn "Camofox container not found"
-    info "Image: ghcr.io/jo-inc/camofox-browser:latest"
-    info "See podman/setup.md"
+    fail "Camofox not reachable at ${CAMOFOX_URL}"
+    info "Image: ghcr.io/jo-inc/camofox-browser (recommended tag and flags: podman/setup.md)"
+    info "Running elsewhere? Set CAMOFOX_URL"
 fi
 sep
 
@@ -158,9 +229,6 @@ echo "  Summary"
 echo "=================================================="
 echo ""
 
-if searxng_api_ok; then SEARXNG_STATUS="running"; else SEARXNG_STATUS="stopped/missing"; fi
-if camofox_api_ok; then CAMO_STATUS="running"; else CAMO_STATUS="stopped/missing"; fi
-
 echo "  SearXNG:      ${SEARXNG_STATUS}"
 echo "  Camofox:      ${CAMO_STATUS}"
 echo "  CloakBrowser: $(cloak_version)"
@@ -169,6 +237,8 @@ echo ""
 if [ "$PASSED" = true ]; then
     echo -e "[${GREEN}OK${NC}] All checks passed — browser-search is ready."
 else
-    echo -e "[${YELLOW}⚠${NC}] Some checks failed — review messages above."
+    echo -e "[${RED}✗${NC}] Some checks failed — review messages above."
 fi
 echo "=================================================="
+
+if [ "$PASSED" != true ]; then exit 1; fi

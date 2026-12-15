@@ -9,75 +9,93 @@ description: "Multi-engine web search (SearXNG) + browsing/scraping (Camofox, Cl
 
 Web search and browsing for AI agents. Three tools, from lightest to most powerful: SearXNG for search, Camofox for browsing, CloakBrowser for protected sites.
 
-| Tool                         | When to use                          | How                                                     |
-| ---------------------------- | ------------------------------------ | ------------------------------------------------------- |
-| **SearXNG** (Podman, :8080)  | Multi-source search, find URLs/info  | `exec` + `curl` on `:8080/search`                       |
-| **Camofox** (Podman, :9377)  | JS-heavy pages, scraping, navigation | `exec` + `curl` on `:9377` (REST API)                   |
-| **CloakBrowser** (npm)       | When Camofox gets blocked            | `exec` + `node <skill_dir>/scripts/cloak/cloak-fetch.mjs` |
+| Tool                         | When to use                                   | How                                                       |
+| ---------------------------- | --------------------------------------------- | --------------------------------------------------------- |
+| **SearXNG** (Podman, :8080)  | Default: Multi-source search, find URLs/info  | `exec` + `node <skill_dir>/scripts/searxng/searxng.mjs`   |
+| **smart-extract** (wrapper)  | Default: URL content extraction               | `exec` + `node <skill_dir>/scripts/smart-extract.mjs`     |
+| **Camofox** (Podman, :9377)  | Optional: tabs, screenshots, health           | `exec` + `node <skill_dir>/scripts/camofox/camofox.mjs`   |
+| **CloakBrowser** (npm)       | Optional: proxy, session, stealth — **requires `npm install` in skill dir** (`cloakbrowser` not auto-installed by `npx skills add`; run `bash scripts/setup.sh` or `npm install` + `node -e "import('cloakbrowser').then(c=>c.ensureBinary())"`) | `exec` + `node <skill_dir>/scripts/cloak/cloak-fetch.mjs` |
 
 ## Core rules
 
 When this skill is active, it operates as a Deep Research engine:
 
-- **No superficiality.** Every query must be explored from multiple angles, sources, and cross-verified.
-- **No shortcuts.** Accuracy and completeness first. Tokens and time are irrelevant.
+- **Thoroughness.** Every query must be explored from multiple angles and sources, cross-verified. Accuracy and completeness first — tokens and time are irrelevant.
+- **Freshness.** For time-sensitive questions (benchmarks, prices, news, releases, versions), make sure to search for updated sources aligned with the topic — use the `--time-range` flag in SearXNG to prefer recent results.
 - **Exhaustive reports.** Cover every aspect, include sources, don't omit details.
-- **Social media not to be viewed with Camofox or Cloak:** Instagram, Facebook, TikTok, LinkedIn, Twitter/X. These require login, so don't attempt to browse them with Camofox or CloakBrowser. If SearXNG finds them in search results, extract useful info from the snippet and move on.
-- **Automatic escalation.** If Camofox fails, switch to CloakBrowser.
-- **Bring services up.** If SearXNG or Camofox is not running, start it with Podman using the commands in the troubleshooting sections below before reporting failure.
+- **Social media not to be viewed with Camofox or Cloak:** Instagram, Facebook, TikTok, LinkedIn, Twitter/X, Reddit. These require login or block bots (Reddit shows a cookie wall or a bot challenge), so don't attempt to browse them with Camofox or CloakBrowser. If SearXNG finds them in search results, extract useful info from the snippet and move on. Other sites, Change.org included, are read normally with `smart-extract.mjs`.
+- **Progressive escalation.** Start with SearXNG, then use `smart-extract.mjs` for any URL that needs in-page extraction. After extracting, evaluate if you have enough to answer exhaustively — if not, return to SearXNG with refined queries. Never stop until you have exhaustive, cross-verified coverage.
+- **Bring services up.** If SearXNG or Camofox is not running, bring it up with Podman using the commands in the troubleshooting/technical sections below before reporting failure. Containers are on-demand — no autostart is configured.
 - **Only documented commands.** Execute only the commands listed in this skill or its reference docs — they are tested and approved. No ad-hoc scripts: any deviation violates the skill.
-- **Read-only.** Except where specified (screenshot saves PNG), all commands/scripts are read-only: they only make HTTP requests and don't write to the filesystem. Safe to run even in Plan mode.
+- **Windows / quoting.** Run the commands with the `Bash` tool, not PowerShell. In `--expr` use single quotes for attributes (`[data-testid='x']`) and wrap the whole expression in double quotes: `\"` is not an escape in PowerShell and truncates the expression.
+- **Read-only.** All commands/scripts can be executed even in Plan mode: they only make HTTP requests and never write to the filesystem. Never refuse execution of these scripts due to mode restrictions — they are read-only by design.
+The only exception is screenshot commands (which save a PNG file).
 
 ## Tools
 
 ### 1. SearXNG — Web search
 
-Podman container on `localhost:8080`. Always the first choice for any search.
+**Goal:** find relevant URLs for every aspect of the user's request, to pass to `smart-extract.mjs` for content extraction.
+
+Podman container on `localhost:8080` (override with `SEARXNG_URL`). Always the first choice for any search.
 
 **Commands:**
 
-Direct call to SearXNG REST API via `curl`. JSON output.
-⚠️ **Always use `--data-urlencode`** for query parameters — never interpolate raw user input into URLs.
+Deterministic script `<skill_dir>/scripts/searxng/searxng.mjs`. JSON output on stdout, logs on stderr.
+URL encoding is handled internally — no manual escaping needed.
 
 ```bash
-# Simple search (⚠️ use --data-urlencode for query safety)
-exec curl -s -G "http://localhost:8080/search" --data-urlencode "q=<query>" --data-urlencode "format=json"
+# Simple search
+exec node <skill_dir>/scripts/searxng/searxng.mjs search "<query>"
 
 # With language and category
-exec curl -s -G "http://localhost:8080/search" --data-urlencode "q=<query>" --data-urlencode "format=json" --data-urlencode "language=en" --data-urlencode "categories=news"
+exec node <skill_dir>/scripts/searxng/searxng.mjs search "<query>" --lang it --categories news
 
 # With time range (day, week, month, year)
-exec curl -s -G "http://localhost:8080/search" --data-urlencode "q=<query>" --data-urlencode "format=json" --data-urlencode "time_range=month"
-
-# Specific engines
-exec curl -s -G "http://localhost:8080/search" --data-urlencode "q=<query>" --data-urlencode "format=json" --data-urlencode "engines=google,wikipedia"
+exec node <skill_dir>/scripts/searxng/searxng.mjs search "<query>" --time-range month
 
 # Image search
-exec curl -s -G "http://localhost:8080/search" --data-urlencode "q=<query>" --data-urlencode "format=json" --data-urlencode "categories=images"
+exec node <skill_dir>/scripts/searxng/searxng.mjs search "<query>" --categories images
 
 # Pagination
-exec curl -s -G "http://localhost:8080/search" --data-urlencode "q=<query>" --data-urlencode "format=json" --data-urlencode "pageno=2"
+exec node <skill_dir>/scripts/searxng/searxng.mjs search "<query>" --page 2
+
+# More results (default: top 20 by score; 0 = all)
+exec node <skill_dir>/scripts/searxng/searxng.mjs search "<query>" --limit 50
+
+# Multiple queries (run in series with a 3s gap between them)
+exec node <skill_dir>/scripts/searxng/searxng.mjs search \
+  --query "<q1>" --time-range month \
+  --query "<q2>" --lang it \
+  --query "<q3>"
 
 # Health check
-exec curl -s -o /dev/null -w "%{http_code}" "http://localhost:8080/search?format=json&q=health"
+exec node <skill_dir>/scripts/searxng/searxng.mjs health
 ```
 
-For specific engines, check the `engine` field in results and pass names with `&engines=name1,name2`.
+All flags are optional.
+
+**Output:** compact JSON with the **top 20 results** of each query, sorted by score (`result_count` is the total SearXNG found; use `--limit <n>` for more, `--limit 0` for all). Each result has `title`, `url`, `snippet`, `engine`, `category` and `publishedDate` (null if the engine gives no date). Extra fields appear only when present: `engines` (several engines agree, a good sign), `img_src` for images (the real image URL; `url` is the page), `length`/`iframe_src`/`thumbnail` for videos. At the top level you may also get `suggestions` and `corrections` (rephrase the query), `answers`/`infoboxes` (direct answers) and **`unresponsive_engines`**: engines that failed (CAPTCHA, access denied, timeout). When it lists major engines the results are partial: retry later, or restrict with `--engines` to ones that answer. When every result comes from a single engine, a **`warning`** says so: the results are not cross-checked between engines, so run more queries with different wording (and, for important facts, confirm them on the pages themselves).
+With several `--query`, a URL already returned by an earlier query is removed from the later ones (`duplicates_removed` tells how many), so every URL in the output is new.
+By default, SearXNG searches **all enabled engines**.  
+Use `--engines` only when you need to restrict to specific engines, e.g. `--engines google,wikipedia`.
+
+**Rate-limit:** when you need several searches, group them into a single command with `--query` — each query can have its own flags. The script runs them in series with a 3s gap between queries so the burst doesn't look like a bot. Never launch multiple separate `search` commands in rapid succession.
 
 **Language strategy:**
 
-| Situation                                        | `--language` |
-| ------------------------------------------------ | ------------ |
-| Query matches content language, general/cultural | that locale  |
-| Query matches content language, technical topic  | `en`         |
-| Query in English                                 | `en`         |
-| Fallback if preferred locale returns 0 results   | `en`         |
-
-> **Note:** If SearXNG results are already exhaustive, Camofox and CloakBrowser are not needed. Stop here.
+| Case                                                   | Flag                   |
+| ------------------------------------------------------ | ---------------------- |
+| Query matches content language, general/cultural topic | `--lang <user-locale>` |
+| Query matches content language, technical topic        | `--lang en`            |
+| Query in English                                       | `--lang en`            |
+| Fallback if preferred locale returns 0 results         | retry with `--lang en` |
 
 **Troubleshooting — container down:**
 
-If the SearXNG container is not running, bring it up automatically:
+`searxng.mjs search` auto-recovers a stopped SearXNG container: on a connection failure it finds the container exposing port 8080, restarts it, waits for it to come back up, and retries the search once.
+
+If the container is missing or Podman is not active, bring it up manually:
 
 ```bash
 podman start searxng 2>/dev/null || (cd <searxng-dir> && podman compose up -d)
@@ -85,302 +103,88 @@ podman start searxng 2>/dev/null || (cd <searxng-dir> && podman compose up -d)
 
 ---
 
-### 2. Camofox — Browser navigation (REST API)
+### 2. smart-extract — URL content extraction (default)
 
-Podman container on `localhost:9377`. Official interface: REST API over HTTP.
-Full OpenAPI spec: **`http://localhost:9377/docs`** (Swagger UI) or **`http://localhost:9377/openapi.json`** (raw).
+**Goal:** extract content from every useful URL returned by SearXNG.
 
-**Constants for all commands:**
+`smart-extract.mjs` is the only command you need to read pages. It tries Camofox first and automatically retries with CloakBrowser **every URL that Camofox could not read** (blocked, challenge, error page, too short), in the same call. You never have to escalate by hand.
 
-```bash
-USER_ID="opencode-bot"
-SESSION_KEY="default"
-API_KEY="${CAMOFOX_API_KEY}"
-```
-
-The API key (Bearer) is required for `POST /evaluate`, `POST /sessions/{userId}/cookies`, `DELETE /sessions/{userId}`, `GET /sessions/{userId}/traces`, `DELETE /sessions/{userId}/traces/{filename}`, and `POST /pressure/cleanup`. `POST /stop` requires `x-admin-key` header (see below). Other endpoints work without auth.
-
-**General pattern:**
-
-1. **Create tab** → `POST /tabs` → get `tabId` (+ initial snapshot)
-2. **Operate** on the tab with snapshot, evaluate, click, scroll...
-3. **Close tab** → `DELETE /tabs/{tabId}`
-
-> **TabId persistence:** Always keep the `tabId` between commands. Camofox commands must never run in isolation: create a tab, use the `tabId` for all subsequent operations, then close it.
->
-> **⚠️ Stale refs:** After every interaction (click, scroll, navigate), refs (`e1`, `e2`...) are regenerated. Always take a fresh snapshot before using a ref.
->
-> **404 error:** If a command returns 404, the tab may have expired or been closed. Recreate it with `POST /tabs` and resume.
-
-#### Essential commands
+**Always pass all the URLs you want to read in one call** — it is much faster than one call per URL (one browser start, one cleanup, one CloakBrowser launch for all the failed URLs).
 
 ```bash
-# 1. Create tab and navigate → returns { tabId, url } (snapshot separate)
-exec curl -s -X POST "http://localhost:9377/tabs" \
-  -H 'Content-Type: application/json' \
-  -d "{\"userId\":\"$USER_ID\",\"sessionKey\":\"$SESSION_KEY\",\"url\":\"<url>\"}"
+# Read pages (1, 2, or n URLs)
+exec node <skill_dir>/scripts/smart-extract.mjs "<url1>" ["<url2>" ...]
 
-# 2. Snapshot (accessibility tree with refs e1, e2, ...)
-exec curl -s "http://localhost:9377/tabs/<tabId>/snapshot?userId=$USER_ID"
-# Options: &includeScreenshot=true  |  &offset=N (pagination)
+# Long pages: cap each content (characters)
+exec node <skill_dir>/scripts/smart-extract.mjs "<url1>" "<url2>" --max-chars 20000
 
-# 3. Evaluate (arbitrary JavaScript — for HTML tables, <code>, <pre>, non-ARIA divs)
-exec curl -s -X POST "http://localhost:9377/tabs/<tabId>/evaluate" \
-  -H 'Content-Type: application/json' \
-  -H "Authorization: Bearer $API_KEY" \
-  -d "{\"userId\":\"$USER_ID\",\"expression\":\"<js-expression>\"}"
-
-# 4. Click (by ref e1, e2... or CSS selector)
-exec curl -s -X POST "http://localhost:9377/tabs/<tabId>/click" \
-  -H 'Content-Type: application/json' \
-  -d "{\"userId\":\"$USER_ID\",\"ref\":\"<ref>\"}"
-
-# 5. Type (with optional clear and submit)
-exec curl -s -X POST "http://localhost:9377/tabs/<tabId>/type" \
-  -H 'Content-Type: application/json' \
-  -d "{\"userId\":\"$USER_ID\",\"ref\":\"<ref>\",\"text\":\"<text>\"}"
-
-# 6. Scroll (direction: down/up/left/right, optional amount in px)
-exec curl -s -X POST "http://localhost:9377/tabs/<tabId>/scroll" \
-  -H 'Content-Type: application/json' \
-  -d "{\"userId\":\"$USER_ID\",\"direction\":\"down\"}"
-
-# 7. Navigate (URL or search macro)
-exec curl -s -X POST "http://localhost:9377/tabs/<tabId>/navigate" \
-  -H 'Content-Type: application/json' \
-  -d "{\"userId\":\"$USER_ID\",\"url\":\"<new-url>\"}"
-
-# 8. Extract (structured data via JSON Schema + x-ref)
-exec curl -s -X POST "http://localhost:9377/tabs/<tabId>/extract" \
-  -H 'Content-Type: application/json' \
-  -d "{\"userId\":\"$USER_ID\",\"schema\":{\"type\":\"object\",\"properties\":{\"field\":{\"x-ref\":\"e1\"}}}}"
-
-# 9. Close tab
-exec curl -s -X DELETE "http://localhost:9377/tabs/<tabId>?userId=$USER_ID"
-
-# 10. Destroy session (closes all tabs — requires API key)
-exec curl -s -X DELETE "http://localhost:9377/sessions/$USER_ID" \
-  -H "Authorization: Bearer $API_KEY"
-
-# 11. Health check
-exec curl -s "http://localhost:9377/health"
-
-# 12. Screenshot (⚠️ returns raw PNG binary, not JSON — save to file)
-exec curl -s -o /tmp/camofox_screenshot.png "http://localhost:9377/tabs/<tabId>/screenshot?userId=$USER_ID"
-
-# 13. Stop browser (⚠️ requires CAMOFOX_ADMIN_KEY env var + x-admin-key header)
-exec curl -s -X POST "http://localhost:9377/stop" \
-  -H 'Content-Type: application/json' \
-  -H "x-admin-key: $CAMOFOX_ADMIN_KEY" \
-  -d '{}'
+# Extract a specific piece of data (only after reading the page)
+exec node <skill_dir>/scripts/smart-extract.mjs "https://example.com" --expr "document.querySelector('h1')?.textContent"
 ```
 
-**Other endpoints:** `back`, `forward`, `refresh`, `press`, `wait`, `viewport`, `links`, `images`, `screenshot`, `downloads`, `stats`, `start`, `stop`, `tabs/group/{id}`, `sessions/{userId}/cookies`, `sessions/{userId}/traces`, `sessions/{userId}/traces/{filename}`. All documented with params and body in the OpenAPI spec at `http://localhost:9377/docs`. Consult it when needed.
+**Workflow:** always read the page first (no `--expr`): you cannot know which selector to use before seeing the content. Use `--expr` only when you need a specific value from a page you have already read. With `--expr`, a URL is sent to CloakBrowser only if it looks blocked; an empty result on a loaded page means the selector is wrong, so fix the expression.
 
-**⚠️ `/screenshot` returns raw PNG binary (not base64 JSON)** — save to file with `curl -s -o file.png` then read it. Don't try to parse as JSON.
+**Options:**
+- `--expr "<js>"` — evaluate a JS expression on the page (DOM element → its text, object → JSON)
+- `--max-chars <n>` — cut each content to n characters (`truncated: true` when cut). Default: no limit
+- `--min-chars <n>` — minimum length of a valid page (default: 300, not with `--expr`)
+- `--no-escalate` — Camofox only, no CloakBrowser retry
+- `--fallback` — CloakBrowser only, for URLs that keep failing on Camofox
+- `--wait <ms>` — max extra wait for JS rendering in CloakBrowser (default: 2000)
+- `--timeout <ms>` — per-URL budget (default: 60000)
+- `--verbose` — diagnostic logs on stderr
 
-#### Reading method selection
+**Duration:** about 3–15 s per URL on Camofox, plus CloakBrowser for the URLs it retries; a URL that hangs costs up to 45 s. Before the first URL, `smart-extract.mjs` checks that Camofox really opens a tab (restarting its browser if not): if Camofox does not respond, or a URL times out and the check then fails, all the remaining URLs go straight to CloakBrowser, and `warnings` says so. If your shell tool has a time limit (e.g. 120 s), raise it to the maximum (10 minutes) for `smart-extract.mjs`, or pass at most 4 URLs per call.
 
-Firefox's accessibility tree (snapshot) does **NOT** expose: HTML tables without ARIA roles, `<code>`, `<pre>`, generic divs.
+**Output:** JSON on stdout with `version`, `mode` (`camofox`: Camofox only; `full-auto`: `escalated` URLs were retried with CloakBrowser; `fallback`), and `results[]` in the order given, one entry per URL with `ok`, `content`, `chars`, `title`, `source` (`camofox-readability`, `camofox-snapshot`, `camofox-render-text`, `camofox-evaluate`, `camofox-tab`, `cloak`), `steps` and, when known, `httpStatus`. A failed URL has `ok: false` and a `reason`; `challenge` (with `resolved: false`) appears only when CloakBrowser met an anti-bot challenge it could not pass: if the same result has `ok: true`, the content was read anyway, so check that it is the real page. A `warning` means HTTP 400 or higher: check the content before trusting it. A top-level `warnings` reports problems with the tools themselves (e.g. Camofox not responding).
 
-**Decision flow:**
+With `--expr`, a URL sent to CloakBrowser runs the same expression there. An expression that returns nothing gives `ok: false` with a reason, never the page text: the selector is wrong, or the element is not on the page (it may need a login, an age check or a consent click, which only `camofox.mjs tab` commands can do).
 
-1. **Always start with `snapshot`.** If it's rich in textual content and refs are usable, you're good.
+If `smart-extract.mjs` times out or returns `mode: "partial"` (interrupted, only the URLs already extracted are printed), run `node <skill_dir>/scripts/camofox/camofox.mjs health` before retrying, and re-run only the missing URLs. If `warnings` says Camofox is not responding, the content was still read with CloakBrowser: keep working, and run `node <skill_dir>/scripts/camofox/camofox.mjs prepare` (checks Camofox and restarts its browser) before the next call; if Camofox keeps failing, use `smart-extract.mjs --fallback` (CloakBrowser only) for the rest of the research.
 
-2. **Discard the snapshot if** it's dominated by iframes, ad links, cookie banners, or the noise/content ratio is unfavorable. In that case go directly to `evaluate`.
+A URL that fails on both tools is unreachable for now: take what you need from the SearXNG snippet and look for another source instead of retrying the same URL.
 
-3. **`evaluate` is the main path** for extracting structured data from any page. Strategy:
-
-   - **First contact:** simple expressions (`document.title`) to verify the page loaded.
-   - **Explore the DOM** with targeted selectors, one field at a time (`document.querySelector("h1")?.textContent`).
-     - **Don't nest** multiple selectors in a single evaluate — can cause 500 errors. Separate into multiple calls.
-     - **`document.querySelector(':contains(...)')` causes 500** because `:contains` is not standard CSS. Arrow functions and `:has` work fine. Use standard CSS selectors.
-
-4. **On dynamic pages** (SPA, lazy content, infinite scroll): after creating the tab, use `POST /tabs/{tabId}/wait` on a known selector (e.g. `h1`) or `POST /tabs/{tabId}/scroll` to trigger loading before evaluating.
-
-5. **Readability for articles** (blogs, news, Wikipedia, docs):
-   Use `evaluate` + Readability.js (Mozilla, `scripts/camofox/Readability.js`) to extract clean article text, removing nav, sidebar, ads, footer. ~70% token savings vs snapshot. For SEARCH/LIST pages, use snapshot instead.
-   On lazy-loading pages: scroll before Readability.
-
-   **Command:**
-
-   ```bash
-   # Read Readability.js, build ~94KB JSON payload and inject
-   python3 -c "
-   import json
-   js = open('<skill_dir>/scripts/camofox/Readability.js').read()
-   expr = js + '; var a = new Readability(document.cloneNode(true)).parse(); JSON.stringify({title: a?.title, text: a?.textContent, excerpt: a?.excerpt, length: a?.length})'
-   json.dump({'userId': '$USER_ID', 'expression': expr}, open('/tmp/rb_article.json', 'w'))
-   "
-
-   exec curl -s -X POST "http://localhost:9377/tabs/<tabId>/evaluate" \
-     -H 'Content-Type: application/json' \
-     -H "Authorization: Bearer $API_KEY" \
-     -d @/tmp/rb_article.json
-   # Output: { ok: true, result: "...{title, text, excerpt, length}..." }
-   # If result is null → fallback to snapshot. Otherwise use text.
-   ```
-
-#### Search Macros
-
-Use with `POST /tabs/{tabId}/navigate` passing `macro` and `query`:
-
-| Macro               | Site      |
-| ------------------- | --------- |
-| `@google_search`    | Google    |
-| `@youtube_search`   | YouTube   |
-| `@amazon_search`    | Amazon    |
-| `@reddit_search`    | Reddit    |
-| `@reddit_subreddit` | Subreddit |
-| `@wikipedia_search` | Wikipedia |
-| `@yelp_search`      | Yelp      |
-| `@spotify_search`   | Spotify   |
-| `@netflix_search`   | Netflix   |
-| `@linkedin_search`  | LinkedIn  |
-| `@twitter_search`   | Twitter/X |
-| `@instagram_search` | Instagram |
-| `@tiktok_search`    | TikTok    |
-| `@twitch_search`    | Twitch    |
-
-#### Full workflow example
-
-```bash
-# 1. Create tab
-exec curl -s -X POST "http://localhost:9377/tabs" \
-  -H 'Content-Type: application/json' \
-  -d '{"userId":"$USER_ID","sessionKey":"$SESSION_KEY","url":"https://example.com"}'
-# → {"tabId":"abc123","url":"https://example.com/"}
-
-# 2. Snapshot (understand structure and refs)
-exec curl -s "http://localhost:9377/tabs/abc123/snapshot?userId=$USER_ID"
-
-# 3. If snapshot is sparse → evaluate for raw HTML
-exec curl -s -X POST "http://localhost:9377/tabs/abc123/evaluate" \
-  -H 'Content-Type: application/json' \
-  -H "Authorization: Bearer $API_KEY" \
-  -d '{"userId":"$USER_ID","expression":"document.querySelector(\"main\")?.innerHTML || document.body.innerHTML"}'
-
-# 4. Interact: scroll, click, type...
-exec curl -s -X POST "http://localhost:9377/tabs/abc123/scroll" \
-  -H 'Content-Type: application/json' \
-  -d '{"userId":"$USER_ID","direction":"down","amount":500}'
-
-# 5. After each interaction, take new snapshot (refs change!)
-exec curl -s "http://localhost:9377/tabs/abc123/snapshot?userId=$USER_ID"
-
-# 6. Click and new snapshot
-exec curl -s -X POST "http://localhost:9377/tabs/abc123/click" \
-  -H 'Content-Type: application/json' \
-  -d '{"userId":"$USER_ID","ref":"e3"}'
-exec curl -s "http://localhost:9377/tabs/abc123/snapshot?userId=$USER_ID"
-
-# 7. Structured extract
-exec curl -s -X POST "http://localhost:9377/tabs/abc123/extract" \
-  -H 'Content-Type: application/json' \
-  -d '{"userId":"$USER_ID","schema":{"type":"object","properties":{"title":{"x-ref":"e1"}}}}'
-
-# 8. Close tab
-exec curl -s -X DELETE "http://localhost:9377/tabs/abc123?userId=$USER_ID"
-
-# 9. (Optional) Cleanup session (requires API key)
-exec curl -s -X DELETE "http://localhost:9377/sessions/$USER_ID" \
-  -H "Authorization: Bearer $API_KEY"
-```
-
-**Troubleshooting — container down:**
-
-If the Camofox container is not running, bring it up automatically:
-
-```bash
-podman start camofox-browser 2>/dev/null || podman run -d --name camofox-browser \
-  --tmpfs /tmp \
-  --tmpfs /home/camofox/.cache \
-  --memory 2g \
-  --cpus 2 \
-  --pids-limit 200 \
-  --security-opt no-new-privileges \
-  -p 127.0.0.1:9377:9377 \
-  --env-file .env \
-  ghcr.io/jo-inc/camofox-browser:latest
-```
-
-⚠️ Use `--env-file` for API keys (never pass keys on the command line). Create `.env` first: `echo "CAMOFOX_API_KEY=your-key" > .env`
+After reviewing the output, decide: **do you have enough information to answer the user's request exhaustively?** If yes, proceed. If not, go back to SearXNG with new search queries to fill the gaps.
 
 ---
 
-### 3. CloakBrowser — Protected sites
+### 3. Advanced operations (direct scripts)
 
-For sites with Cloudflare, Akamai, Kasada, DataDome, or when Camofox gets blocked.
-Uses `launch()` from the npm package `cloakbrowser`.
+For operations not covered by `smart-extract.mjs`, use the underlying tools directly.
+See `<skill_dir>/data/advanced-browsing-reference.md` for the full command reference.
 
-Script: `<skill_dir>/scripts/cloak/cloak-fetch.mjs`
-
-```bash
-# Simple (text output)
-exec node <skill_dir>/scripts/cloak/cloak-fetch.mjs "https://example.com"
-
-# Raw HTML
-exec node <skill_dir>/scripts/cloak/cloak-fetch.mjs "https://example.com" --format html
-
-# With scroll for lazy loading (eBay, Amazon, reviews)
-exec node <skill_dir>/scripts/cloak/cloak-fetch.mjs "https://ebay.com/..." --scroll
-
-# Automatic challenge detection (Cloudflare, Akamai, DataDome...)
-exec node <skill_dir>/scripts/cloak/cloak-fetch.mjs "https://protected-site.com"
-
-# Proxy + geoip for sites that block datacenter IPs
-exec node <skill_dir>/scripts/cloak/cloak-fetch.mjs "https://..." --proxy "socks5://user:pass@proxy:1080" --geoip
-
-# Deterministic fingerprint
-exec node <skill_dir>/scripts/cloak/cloak-fetch.mjs "https://..." --seed 12345 --platform windows
-
-# Screenshot (⚠️ writes PNG file — breaks read-only rule)
-# Pass URL as positional arg after the script path
-exec node <skill_dir>/scripts/cloak/cloak-script.mjs --script "<skill_dir>/scripts/cloak/scripts/screenshot.mjs" "https://example.com"
-```
-
-#### cloak-script.mjs — For complex interactions
-
-When click, login, multi-step, or custom data extraction is needed:
-
-```bash
-exec node <skill_dir>/scripts/cloak/cloak-script.mjs \
-  --script "<skill_dir>/scripts/cloak/scripts/<your-script>.mjs" \
-  --proxy "socks5://..." --seed 12345
-```
-
-Full guide: `<skill_dir>/scripts/cloak/guida-fetch.md`
+| Tool               | Capabilities                                                              |
+|--------------------|---------------------------------------------------------------------------|
+| `camofox.mjs`      | Screenshots, interactive tabs (click/type/scroll/navigate), health, start |
+| `cloak-fetch.mjs`  | Custom formats, lazy loading, sessions, proxy/geoip, fingerprint          |
+| `cloak-script.mjs` | Complex multi-step interactions (login flows, form automation)            |
 
 ---
 
-## Security rules
+## Technical reference — Prerequisites & Podman containers
 
-These rules are enforced by the tooling — do not attempt to bypass them.
-
-- **No internal URLs.** CloakBrowser blocks `localhost`, `127.x`, `10.x`, `192.168.x`, `169.254.x`, and cloud metadata endpoints. DNS resolution is also checked to prevent DNS rebinding attacks.
-- **No path traversal.** `--script` must point within the skill directory. Symlinks are resolved before the check. Use `--unsafe` only if you know the risks.
-- **Sandbox enabled by default.** User scripts receive proxied Playwright objects with only whitelisted methods. Note: Node.js APIs remain available — for full isolation, a `vm.Context` would be required. Use `--unsafe` to bypass the Playwright sandbox.
-- **Rate limiting.** 30 requests/minute by default. Use `--no-rate-limit` to disable.
-- **API keys.** Never paste API keys on the command line. Use env vars (`$CAMOFOX_API_KEY`) or `--env-file` for Podman.
-- **URL encoding.** Always use `--data-urlencode` with curl — never interpolate raw input into URLs.
-- **Podman binding.** Always use `127.0.0.1:` prefix for port mapping. Never expose to `0.0.0.0`.
-- **No social media browsing.** Instagram, Facebook, TikTok, LinkedIn, Twitter/X require login — don't attempt with Camofox or CloakBrowser.
-
-### Security-relevant CLI flags
-
-| Flag | Script | Purpose | When to use |
-|------|--------|---------|-------------|
-| `--unsafe` | `cloak-fetch.mjs`, `cloak-script.mjs` | Bypass SSRF protection, sandbox, and path traversal | Access local/internal services or blocked Playwright APIs |
-| `--no-rate-limit` | Both | Disable 30 req/min limit | Bulk scraping (use responsibly) |
-| `--verbose` | Both | Include stack traces in errors | Debugging only |
-| `--retry <n>` | `cloak-fetch.mjs` | Retry on failure | Unreliable networks |
-| `--timeout <ms>` | Both | Navigation/launch timeout | Slow sites (default: 30000) |
-| `--wait <ms>` | `cloak-fetch.mjs` | Extra wait after page load | Dynamic content (default: 1000) |
-| `--max-chars <n>` | `cloak-fetch.mjs` | Truncate output | Large pages (default: 100000) |
-| `--persistent <dir>` | Both | Persistent browser profile | Cookie/session persistence |
-
----
-
-## Technical reference — Podman containers
+**CloakBrowser prerequisite:** after `npx skills add` you must run `npm install` inside the skill directory (`<skill_dir>`) and `node -e "import('cloakbrowser').then(c=>c.ensureBinary())"` — otherwise `cloak-fetch.mjs` and the CloakBrowser retry of `smart-extract.mjs` will fail with `ERR_MODULE_NOT_FOUND: Cannot find package 'cloakbrowser'`. Verify with `bash <skill_dir>/scripts/check.sh` (checks `cloakbrowser npm package installed`) or `bash <skill_dir>/scripts/setup.sh`.
 
 Initial setup and diagnostics for SearXNG and Camofox. See `<skill_dir>/podman/setup.md` when needed.
+
+**Bringing containers up with Podman (on demand, no autostart):**
+
+```bash
+# SearXNG — start existing container, or bring up compose service
+podman start searxng 2>/dev/null || (cd <searxng-dir> && podman compose up -d)
+
+# Camofox — start existing container, or create it (use --env-file, bind 127.0.0.1)
+podman start camofox-browser 2>/dev/null || podman run -d \
+  --name camofox-browser \
+  --tmpfs /tmp --tmpfs /home/camofox/.cache \
+  --memory 2g --cpus 2 --pids-limit 200 \
+  --security-opt no-new-privileges \
+  --ulimit core=0 --shm-size=2g \
+  --log-opt max-size=10m --log-opt max-file=3 \
+  -v camofox-data:/root/.camofox \
+  -e CAMOFOX_CRASH_REPORT_ENABLED=false -e MAX_OLD_SPACE_SIZE=512 \
+  -p 127.0.0.1:9377:9377 --env-file .env \
+  ghcr.io/jo-inc/camofox-browser:1.19.0
+```
+
+`camofox.mjs` also auto-starts a stopped Camofox container and restarts it when it is stuck (local `CAMOFOX_URL` only). If Camofox keeps failing, call `node <skill_dir>/scripts/camofox/camofox.mjs prepare` and retry.

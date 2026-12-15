@@ -1,0 +1,277 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+
+const USER_ID = "opencode-bot";
+const SESSION_KEY = "default";
+// Override with CAMOFOX_URL when Camofox runs on another host or port.
+const BASE_URL = (process.env.CAMOFOX_URL || "http://localhost:9377").replace(/\/+$/, "");
+// Podman recovery (container restart) only makes sense when Camofox runs on this machine.
+const IS_LOCAL = /^(localhost|127(\.\d+){3}|0\.0\.0\.0|\[::1\])$/.test(new URL(BASE_URL).hostname);
+const API_KEY = (process.env.CAMOFOX_API_KEY || "").trim();
+const ADMIN_KEY = (process.env.CAMOFOX_ADMIN_KEY || "").trim();
+// CAMOFOX_ACCESS_KEY gates every route except /health on the server, and is also
+// accepted wherever CAMOFOX_API_KEY is: when set, it is sent on every request.
+const ACCESS_KEY = (process.env.CAMOFOX_ACCESS_KEY || "").trim();
+const REQUEST_TIMEOUT_MS = 60000;
+
+function logStep(msg) {
+  process.stderr.write(`[camofox-client] ${msg}\n`);
+}
+
+async function request(method, path, { body, headers: extraHeaders = {}, rawOutput, timeoutMs = REQUEST_TIMEOUT_MS, quiet = false } = {}) {
+  const url = `${BASE_URL}${path}`;
+  const urlObj = new URL(url);
+
+  if (method === "GET" && body) {
+    urlObj.searchParams.set("userId", USER_ID);
+    for (const [k, v] of Object.entries(body)) {
+      if (k !== "userId") urlObj.searchParams.set(k, v);
+    }
+  }
+
+  const finalUrl = urlObj.toString();
+  const headers = { ...extraHeaders };
+
+  if (body && method !== "GET") {
+    headers["Content-Type"] = "application/json";
+  }
+
+  if (ACCESS_KEY) {
+    headers["Authorization"] = `Bearer ${ACCESS_KEY}`;
+  } else if (API_KEY && (
+    (path.startsWith("/tabs") && method === "POST") ||
+    path.startsWith("/sessions") ||
+    path.startsWith("/pressure")
+  )) {
+    headers["Authorization"] = `Bearer ${API_KEY}`;
+  }
+  if (ADMIN_KEY && path === "/stop") {
+    headers["x-admin-key"] = ADMIN_KEY;
+  }
+
+  const opts = { method, headers, signal: AbortSignal.timeout(timeoutMs) };
+  if (body && method !== "GET") {
+    opts.body = JSON.stringify(body);
+  }
+
+  if (!quiet) logStep(`${method} ${path}`);
+
+  const res = await fetch(finalUrl, opts);
+
+  if (rawOutput) {
+    return res;
+  }
+
+  const text = await res.text();
+  if (!res.ok) {
+    const err = new Error(`${method} ${path} → ${res.status} ${res.statusText}: ${text}`);
+    err.status = res.status;
+    throw err;
+  }
+
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+
+async function health() {
+  return request("GET", "/health");
+}
+
+async function getTabs() {
+  return request("GET", "/tabs", { body: { userId: USER_ID } });
+}
+
+async function start() {
+  return request("POST", "/start");
+}
+
+async function stop() {
+  return request("POST", "/stop", { body: {} });
+}
+
+async function createTab(url, { timeoutMs } = {}) {
+  return request("POST", "/tabs", {
+    body: { userId: USER_ID, sessionKey: SESSION_KEY, url },
+    ...(timeoutMs ? { timeoutMs } : {}),
+  });
+}
+
+async function closeTab(tabId) {
+  return request("DELETE", `/tabs/${tabId}`, { body: { userId: USER_ID } });
+}
+
+async function snapshot(tabId, offset) {
+  const params = offset ? { offset } : {};
+  return request("GET", `/tabs/${tabId}/snapshot`, { body: { userId: USER_ID, ...params } });
+}
+
+async function evaluate(tabId, expression) {
+  const result = await request("POST", `/tabs/${tabId}/evaluate`, {
+    body: { userId: USER_ID, expression },
+  });
+  return result;
+}
+
+async function click(tabId, ref) {
+  return request("POST", `/tabs/${tabId}/click`, {
+    body: { userId: USER_ID, ref },
+  });
+}
+
+async function type(tabId, ref, text, { submit, clear } = {}) {
+  return request("POST", `/tabs/${tabId}/type`, {
+    body: { userId: USER_ID, ref, text, ...(submit ? { submit: true } : {}), ...(clear ? { clear: true } : {}) },
+  });
+}
+
+async function select(tabId, ref, option) {
+  return request("POST", `/tabs/${tabId}/select`, {
+    body: { userId: USER_ID, ref, option },
+  });
+}
+
+async function press(tabId, key) {
+  return request("POST", `/tabs/${tabId}/press`, {
+    body: { userId: USER_ID, key },
+  });
+}
+
+async function fetchCurrentResource(tabId) {
+  return request("POST", `/tabs/${tabId}/fetch-current-resource`, {
+    body: { userId: USER_ID },
+  });
+}
+
+async function downloads(tabId, { includeData = false, maxBytes } = {}) {
+  const params = {};
+  if (includeData) params.includeData = "true";
+  if (maxBytes) params.maxBytes = maxBytes;
+  return request("GET", `/tabs/${tabId}/downloads`, { body: { userId: USER_ID, ...params } });
+}
+
+async function scroll(tabId, direction, amount) {
+  return request("POST", `/tabs/${tabId}/scroll`, {
+    body: { userId: USER_ID, direction, ...(amount ? { amount } : {}) },
+  });
+}
+
+async function navigate(tabId, url) {
+  return request("POST", `/tabs/${tabId}/navigate`, {
+    body: { userId: USER_ID, url },
+  });
+}
+
+async function extract(tabId, schema) {
+  return request("POST", `/tabs/${tabId}/extract`, {
+    body: { userId: USER_ID, schema },
+  });
+}
+
+async function wait(tabId, selector) {
+  return request("POST", `/tabs/${tabId}/wait`, {
+    body: { userId: USER_ID, selector },
+  });
+}
+
+async function screenshotRaw(tabId) {
+  return request("GET", `/tabs/${tabId}/screenshot`, { body: { userId: USER_ID }, rawOutput: true });
+}
+
+async function destroySession() {
+  return request("DELETE", `/sessions/${USER_ID}`);
+}
+
+// Cancella lo storage persistito (cookie + localStorage) dell'utente; richiede il plugin persistence.
+async function resetStorageState() {
+  return request("DELETE", `/sessions/${USER_ID}/storage_state`);
+}
+
+// Waits up to maxMs for the tab to settle: document complete and body text unchanged
+// between two readings. Replaces a fixed sleep: static pages are done in a few hundred ms,
+// pages still rendering get the whole budget.
+async function waitForSettle(tabId, maxMs = 2000) {
+  if (!(maxMs > 0)) return;
+  const deadline = Date.now() + maxMs;
+  let prev = null;
+  while (Date.now() < deadline) {
+    let cur = null;
+    try {
+      const r = await request("POST", `/tabs/${tabId}/evaluate`, {
+        body: { userId: USER_ID, expression: "document.readyState + ':' + (document.body ? document.body.innerText.length : 0)" },
+        timeoutMs: Math.max(1000, deadline - Date.now()),
+        quiet: true,
+      });
+      cur = r?.result ?? null;
+    } catch { /* page busy or navigating: try again */ }
+    // settled: complete, text present, and grown by less than 2% since the last reading
+    // (live pages such as news homepages keep changing by a few chars forever)
+    if (cur && prev && cur.startsWith("complete:") && prev.startsWith("complete:")) {
+      const a = Number(prev.slice(9)), b = Number(cur.slice(9));
+      if (b > 0 && Math.abs(b - a) <= b * 0.02) return;
+    }
+    prev = cur;
+    await new Promise((r) => setTimeout(r, Math.min(250, Math.max(0, deadline - Date.now()))));
+  }
+}
+
+let _readabilityJs = null;
+
+function getReadabilityJs() {
+  if (!_readabilityJs) {
+    _readabilityJs = readFileSync(join(__dirname, "Readability.js"), "utf-8");
+  }
+  return _readabilityJs;
+}
+
+async function readability(tabId) {
+  const js = getReadabilityJs();
+  // Su siti con CSP Trusted Types (es. YouTube) Readability va in errore sull'innerHTML: una policy 'default'
+  // permissiva, creata solo in questa tab di estrazione, lo evita. Se la CSP vieta il nome, il try la ignora.
+  const trustedTypesPolicy =
+    "try { if (window.trustedTypes && !trustedTypes.defaultPolicy) trustedTypes.createPolicy('default', { createHTML: (s) => s }); } catch (e) {}\n";
+  const expression =
+    trustedTypesPolicy +
+    js +
+    '; var a = new Readability(document.cloneNode(true)).parse();' +
+    'JSON.stringify({title: a?.title || null, text: a?.textContent || null, excerpt: a?.excerpt || null, length: a?.length || 0})';
+  return evaluate(tabId, expression);
+}
+
+export {
+  USER_ID,
+  SESSION_KEY,
+  BASE_URL,
+  IS_LOCAL,
+  logStep,
+  request,
+  health,
+  start,
+  stop,
+  createTab,
+  closeTab,
+  snapshot,
+  evaluate,
+  click,
+  type,
+  select,
+  press,
+  fetchCurrentResource,
+  downloads,
+  scroll,
+  navigate,
+  extract,
+  wait,
+  screenshotRaw,
+  destroySession,
+  resetStorageState,
+  getTabs,
+  readability,
+  getReadabilityJs,
+  waitForSettle,
+};
